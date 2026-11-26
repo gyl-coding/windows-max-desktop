@@ -27,7 +27,6 @@ internal static class WindowInfo
         catch { return "unknown"; }
     }
 
-    /// <summary>是否为可处理的普通顶层应用窗口（不含进程过滤）。</summary>
     public static bool IsAppWindow(IntPtr hwnd)
     {
         if (!Native.IsWindow(hwnd) || !Native.IsWindowVisible(hwnd)) return false;
@@ -44,7 +43,6 @@ internal static class WindowInfo
         return true;
     }
 
-    /// <summary>生成桌面名称。</summary>
     public static string BuildDesktopName(IntPtr hwnd, string format)
     {
         uint pid = GetPid(hwnd);

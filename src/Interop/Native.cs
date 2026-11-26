@@ -76,7 +76,7 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern bool DestroyIcon(IntPtr hIcon);
 
-    /// <summary>从 exe 内嵌的应用图标中按指定尺寸取最清晰的一帧（托盘需要 16/20/24 等小尺寸）。</summary>
+    // 按指定尺寸从 exe 资源中取最清晰的图标帧
     public static Icon? LoadAppIcon(int size)
     {
         try
@@ -102,7 +102,6 @@ internal static class Native
     [DllImport("kernel32.dll")]
     public static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
 
-    /// <summary>主动回收启动期临时内存并提示系统裁剪工作集。</summary>
     public static void TrimWorkingSet()
     {
         try
@@ -110,7 +109,7 @@ internal static class Native
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
             SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
         }
-        catch { /* 忽略 */ }
+        catch { }
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]

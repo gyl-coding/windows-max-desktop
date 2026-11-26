@@ -1,8 +1,4 @@
-﻿# 生成 MaxDesktop 图标：src/app.ico（多尺寸）+ 预览 PNG
-# 设计（macOS Big Sur 风格）：
-#   超椭圆(squircle)底板 + 蓝色渐变 + 顶部高光 + 底部柔和投影
-#   白色窗口带红黄绿"交通灯"，绿灯 = macOS 的全屏到新空间，正是本工具的行为
-#   顶部一排小缩略图 = 调度中心(Mission Control)的多个桌面
+﻿# 生成 src/app.ico（多尺寸）
 # 用法：powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1 [-PreviewDir <dir>]
 param([string]$PreviewDir = "")
 

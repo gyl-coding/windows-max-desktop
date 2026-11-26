@@ -1,108 +1,81 @@
 ﻿# MaxDesktop
 
-Windows 托盘工具：**窗口最大化时自动移到一个新的虚拟桌面（以软件名命名），取消最大化时窗口回到原桌面并删除该桌面。**
+一个 Windows 托盘小工具。窗口最大化时自动新建虚拟桌面（用软件名命名）并把窗口移过去，取消最大化后移回原桌面并删掉刚才建的桌面，尽量贴近 macOS 全屏独立空间的体验。
 
-## 下载使用
+## 下载
 
-直接前往 [Releases 发行版页面](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载最新的 `MaxDesktop.exe`，双击即可运行（免安装，无需额外运行环境）。
+直接到 [Releases](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件 95 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
 
-## 功能
+支持 Windows 11 23H2 (22631.3085+) / 24H2 / 25H2 及更新版本（已在 26H2 build 26300 上实测通过）。
 
-- 最大化 → 新建虚拟桌面 → 用软件名称（文件描述，如 "Google Chrome"）命名 → 窗口移过去并切换
-- 还原（取消最大化）→ 窗口移回原桌面 → 切回 → 删除该桌面
-- 最小化不会触发还原；托管窗口关闭/隐藏到托盘时自动删除对应桌面
-- 启动前已最大化的窗口不受影响（需先还原再最大化一次）
-- explorer 重启后自动重连
-- 托盘菜单：启用/暂停、开机自启、编辑配置、重新加载配置、查看日志、退出（退出时自动恢复所有窗口）
+> 个人项目没有买代码签名，首次运行如果弹出 SmartScreen「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可。不放心可以直接拉代码自己编译。
 
-## 性能与资源占用
+## 行为说明
 
-- **体积极小**：单文件 exe 约 **95 KB**，零第三方依赖，直接复用 Windows 自带的 .NET Framework 4.8。
-- **极低占用**：实测常驻内存约 **2 ~ 3 MB**，空闲时 CPU **0%**、磁盘 **0 MB/s**、网络 **0 Mbps**。
-- **零唤醒设计**：通过系统事件钩子（`SetWinEventHook`）被动响应窗口变化，防抖定时器仅在有待处理窗口时按需启动，处理完毕立即停止，空闲时不产生定时唤醒；启动初始化完成后自动裁剪工作集内存。
+- 最大化窗口：新建桌面并用软件名命名，把窗口移过去并切换。
+- 取消最大化：移回原来的桌面，切回去，删掉临时桌面。
+- 最小化不会触发还原；托管窗口关闭或隐藏到托盘时自动清掉对应桌面。
+- 工具启动前就已经最大化的窗口不会动它，先还原再最大化一次即可。
+- 资源管理器重启后会自动重连。
+- 右键托盘图标可以暂停/启用、开关开机自启、打开配置文件或日志；退出时会把所有托管窗口放回原桌面。
 
-## 安全说明与检测报告
+平时常驻内存约 2~3 MB，空闲时 CPU 占用 0%（纯事件监听，无后台轮询）。
 
-本项目完全开源、无加壳混淆、无任何联网行为。
+## 安全检测
 
-- **VirusTotal 查杀结果**：**0 / 68**（68 家安全厂商全部未检出威胁），详见 [VirusTotal 检测报告](https://www.virustotal.com/gui/file/25346ac135822cb8bbedc45c3e2fc149c325af334a202a38527576900e5dc6a2)。
-- **Microsoft Security Intelligence 备案**：已提交微软官方安全分析（Submission ID：`ca007058-6f89-4d03-9691-77c5a98cd2d5`）。
-- **SmartScreen 提示**：由于个人开源工具未购买商业代码签名证书，首次下载运行若弹出「Windows 已保护你的电脑」，点击 **「更多信息」→「仍要运行」** 即可；如有顾虑也可直接拉取源码自行编译。
+无加壳、无联网。
 
-![VirusTotal 0/68 检测结果](docs/virustotal.png)
+- VirusTotal 检测：0 / 68，[查看报告](https://www.virustotal.com/gui/file/25346ac135822cb8bbedc45c3e2fc149c325af334a202a38527576900e5dc6a2)
+- 已向 Microsoft Security Intelligence 提交样本备案（Submission ID: `ca007058-6f89-4d03-9691-77c5a98cd2d5`）
 
-> **发版安全校验步骤**（供维护参考）：
-> 1. 使用 `dotnet build src -c Release` 生成发布版 `MaxDesktop.exe`。
-> 2. 上传至 [VirusTotal](https://www.virustotal.com) 确认无安全厂商报毒。
-> 3. 如有 Defender / SmartScreen 拦截，前往 [Microsoft Security Intelligence 文件提交页](https://www.microsoft.com/en-us/wdsi/filesubmission)（选择 *Software developer* → *被错误地检测为恶意软件/恶意*）提交 exe 并附上开源仓库地址。
+![VirusTotal](docs/virustotal.png)
 
-## 系统要求
+## 配置
 
-- Windows 11 23H2（22631.3085+）/ 24H2 / 25H2 及更新版本
-- .NET Framework 4.8（Win10 1903+ / Win11 系统自带，**无需安装任何运行时**）
+首次运行会在 `%APPDATA%\MaxDesktop\config.ini` 生成默认配置，改完后在托盘菜单点「重新加载配置」生效。日志在同目录的 `log.txt`。
 
-> 虚拟桌面的新建/重命名/删除/移动其它进程窗口依赖 Windows **未公开**的 COM 接口，系统大版本更新后可能失效，需要更新 [VirtualDesktopCom.cs](src/Interop/VirtualDesktopCom.cs) 中的 GUID 与方法顺序。
+| 配置项 | 说明 | 默认值 |
+|---|---|---|
+| `Enabled` | 总开关 | `true` |
+| `Mode` | `Blacklist` 排除模式 / `Whitelist` 白名单模式 | `Blacklist` |
+| `ExcludedProcesses` | 排除的进程名（不含 `.exe`，逗号分隔） | 系统常见 Shell 进程 |
+| `IncludedProcesses` | 白名单模式生效的进程名 | 空 |
+| `HandleWindowsOpenedMaximized` | 启动时就是最大化的窗口是否也处理 | `true` |
+| `SettleDelayMs` | 状态稳定延迟（毫秒），避开动画 | `150` |
+| `RestoreOnExit` | 退出时是否还原所有窗口并删掉临时桌面 | `true` |
+| `DesktopNameFormat` | 桌面命名模板：`{name}` 软件名、`{title}` 标题、`{process}` 进程名 | `{name}` |
 
-## 构建
+## 已知问题
+
+- 多屏环境下虚拟桌面是全局切换的，副屏最大化也会跟着切。
+- F11 全屏（非最大化状态）不会触发。
+- 管理员权限运行的软件，如果本工具没用管理员启动，可能收不到它的窗口事件。
+- 切换桌面时的系统过渡动画去不掉。
+- 虚拟桌面操作用到了 Windows 未公开的 COM 接口，系统大版本更新后如果失效，需要更新 [src/Interop/VirtualDesktopCom.cs](src/Interop/VirtualDesktopCom.cs) 里的 GUID 和接口定义。
+
+## 自行构建
+
+装有 .NET SDK 即可直接编译（目标框架 `net48`）：
 
 ```powershell
 dotnet build src -c Release
-# 产物：src/bin/Release/net48/MaxDesktop.exe（约 95 KB，单文件即可运行）
+# 输出：src/bin/Release/net48/MaxDesktop.exe
 ```
 
-## 图标
+可以跑一下自检确认当前系统接口是否可用（新建并删除一个测试桌面，不切换，退出码 0 表示正常）：
 
-`src/app.ico` 由脚本绘制生成（16~256 多尺寸，小尺寸单独简化保证托盘清晰），修改设计后重新生成：
+```powershell
+MaxDesktop.exe --selftest
+```
+
+修改图标见 [tools/make-icon.ps1](tools/make-icon.ps1)，执行后会重新生成 `src/app.ico`：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1
 ```
 
-## 自检
+发版自查流程：编译后先传 [VirusTotal](https://www.virustotal.com) 扫一遍，若遇 Defender / SmartScreen 误报可到 [Microsoft WDSI](https://www.microsoft.com/en-us/wdsi/filesubmission) 提交样本。
 
-```powershell
-MaxDesktop.exe --selftest   # 新建并删除一个测试桌面（不切换），结果写入日志，退出码 0 = 成功
-```
+## License
 
-已验证：Windows 11 26H2（build 26300）使用 24H2+ 接口自检通过。
-
-## 配置
-
-`%APPDATA%\MaxDesktop\config.ini`（首次运行自动生成，INI 格式，列表用逗号分隔），修改后在托盘菜单点"重新加载配置"。
-
-| 字段 | 说明 | 默认 |
-|---|---|---|
-| `Enabled` | 总开关 | `true` |
-| `Mode` | `Blacklist`（排除列表外都生效）/ `Whitelist`（仅包含列表生效） | `Blacklist` |
-| `ExcludedProcesses` | 排除的进程名（不含 .exe） | 系统 Shell 进程 |
-| `IncludedProcesses` | 白名单模式下生效的进程名 | `[]` |
-| `HandleWindowsOpenedMaximized` | 软件启动时就最大化，是否也移到新桌面 | `true` |
-| `SettleDelayMs` | 窗口状态稳定多久后再处理（毫秒） | `150` |
-| `RestoreOnExit` | 退出时恢复所有窗口、删除自动创建的桌面 | `true` |
-| `DesktopNameFormat` | 桌面名称格式：`{name}` 软件名、`{title}` 窗口标题、`{process}` 进程名 | `{name}` |
-
-日志：`%APPDATA%\MaxDesktop\log.txt`
-
-## 已知限制
-
-- 多显示器：虚拟桌面是全局的，副屏最大化也会切换所有屏幕
-- F11 全屏（非最大化）的程序不会触发
-- 以管理员身份运行的程序，若本工具未以管理员运行，可能无法收到其事件
-- 切换桌面有系统动画，无法完全去除
-
-## 代码结构
-
-```
-src/
-├── Program.cs                 入口、单实例
-├── TrayApp.cs                 托盘菜单
-├── DesktopController.cs       核心：监听最大化/还原，调度桌面操作
-├── VirtualDesktopService.cs   虚拟桌面操作封装（自动适配 23H2 / 24H2+）
-├── WindowInfo.cs              窗口过滤、桌面名称生成
-├── AppConfig.cs               配置
-├── Log.cs                     日志
-└── Interop/
-    ├── Native.cs              user32 / kernel32 P/Invoke
-    └── VirtualDesktopCom.cs   未公开虚拟桌面 COM 接口定义
-```
-
+MIT

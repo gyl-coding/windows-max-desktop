@@ -5,15 +5,10 @@ namespace MaxDesktop;
 
 internal enum FilterMode
 {
-    /// <summary>除排除列表外的所有软件都生效</summary>
     Blacklist,
-    /// <summary>仅包含列表中的软件生效</summary>
     Whitelist,
 }
 
-/// <summary>
-/// 配置，保存为 INI 格式（key=value，; 开头为注释），无需任何第三方库。
-/// </summary>
 internal sealed class AppConfig
 {
     public static string Dir { get; } =

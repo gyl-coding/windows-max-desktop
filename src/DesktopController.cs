@@ -3,10 +3,7 @@ using MaxDesktop.Interop;
 
 namespace MaxDesktop;
 
-/// <summary>
-/// 核心逻辑：监听窗口最大化/还原，创建、切换、删除虚拟桌面。
-/// WinEvent 回调只记录待处理窗口，真正的 COM 操作在定时器中执行（避免在回调里重入）。
-/// </summary>
+// 监听窗口最大化/还原，回调只入队，COM 操作放定时器里执行避免重入
 internal sealed class DesktopController : IDisposable
 {
     private sealed record Managed(IntPtr Hwnd, Guid DesktopId, Guid OriginId, string Name);
@@ -57,7 +54,6 @@ internal sealed class DesktopController : IDisposable
             IntPtr.Zero, _callback, 0, 0, flags));
         _hooks.Add(Native.SetWinEventHook(Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_HIDE,
             IntPtr.Zero, _callback, 0, 0, flags));
-        // 定时器默认关闭，仅在有待处理窗口时按需启动，空闲时零唤醒
         Log.Info($"开始监听，已忽略 {_ignoredMaximized.Count} 个启动前已最大化的窗口");
     }
 

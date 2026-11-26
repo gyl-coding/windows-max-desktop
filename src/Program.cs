@@ -10,7 +10,6 @@ internal static class Program
         return 0;
     }
 
-    /// <summary>自检：初始化接口并新建/重命名/删除一个测试桌面（不切换），结果写入日志，返回码 0 表示成功。</summary>
     private static int SelfTest()
     {
         try
