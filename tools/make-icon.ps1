@@ -1,4 +1,4 @@
-﻿# 生成 MaxDesktop 图标：src/MaxDesktop/app.ico（多尺寸）+ 预览 PNG
+﻿# 生成 MaxDesktop 图标：src/app.ico（多尺寸）+ 预览 PNG
 # 设计（macOS Big Sur 风格）：
 #   超椭圆(squircle)底板 + 蓝色渐变 + 顶部高光 + 底部柔和投影
 #   白色窗口带红黄绿"交通灯"，绿灯 = macOS 的全屏到新空间，正是本工具的行为
@@ -8,7 +8,7 @@ param([string]$PreviewDir = "")
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$icoPath = Join-Path $root "src\MaxDesktop\app.ico"
+$icoPath = Join-Path $root "src\app.ico"
 
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
 using System;

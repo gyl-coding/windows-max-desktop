@@ -2,6 +2,10 @@
 
 Windows 托盘工具：**窗口最大化时自动移到一个新的虚拟桌面（以软件名命名），取消最大化时窗口回到原桌面并删除该桌面。**
 
+## 下载使用
+
+直接前往 [Releases 发行版页面](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载最新的 `MaxDesktop.exe`，双击即可运行（免安装，无需额外运行环境）。
+
 ## 功能
 
 - 最大化 → 新建虚拟桌面 → 用软件名称（文件描述，如 "Google Chrome"）命名 → 窗口移过去并切换
@@ -16,18 +20,18 @@ Windows 托盘工具：**窗口最大化时自动移到一个新的虚拟桌面�
 - Windows 11 23H2（22631.3085+）/ 24H2 / 25H2 及更新版本
 - .NET Framework 4.8（Win10 1903+ / Win11 系统自带，**无需安装任何运行时**）
 
-> 虚拟桌面的新建/重命名/删除/移动其它进程窗口依赖 Windows **未公开**的 COM 接口，系统大版本更新后可能失效，需要更新 [VirtualDesktopCom.cs](src/MaxDesktop/Interop/VirtualDesktopCom.cs) 中的 GUID 与方法顺序。
+> 虚拟桌面的新建/重命名/删除/移动其它进程窗口依赖 Windows **未公开**的 COM 接口，系统大版本更新后可能失效，需要更新 [VirtualDesktopCom.cs](src/Interop/VirtualDesktopCom.cs) 中的 GUID 与方法顺序。
 
 ## 构建
 
 ```powershell
-dotnet build src/MaxDesktop -c Release
-# 产物：src/MaxDesktop/bin/Release/net48/MaxDesktop.exe（约几十 KB，单文件即可运行）
+dotnet build src -c Release
+# 产物：src/bin/Release/net48/MaxDesktop.exe（约 95 KB，单文件即可运行）
 ```
 
 ## 图标
 
-`src/MaxDesktop/app.ico` 由脚本绘制生成（16~256 多尺寸，小尺寸单独简化保证托盘清晰），修改设计后重新生成：
+`src/app.ico` 由脚本绘制生成（16~256 多尺寸，小尺寸单独简化保证托盘清晰），修改设计后重新生成：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1
@@ -68,7 +72,7 @@ MaxDesktop.exe --selftest   # 新建并删除一个测试桌面（不切换）�
 ## 代码结构
 
 ```
-src/MaxDesktop/
+src/
 ├── Program.cs                 入口、单实例
 ├── TrayApp.cs                 托盘菜单
 ├── DesktopController.cs       核心：监听最大化/还原，调度桌面操作
