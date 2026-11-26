@@ -21,6 +21,21 @@ Windows 托盘工具：**窗口最大化时自动移到一个新的虚拟桌面�
 - **极低占用**：实测常驻内存约 **2 ~ 3 MB**，空闲时 CPU **0%**、磁盘 **0 MB/s**、网络 **0 Mbps**。
 - **零唤醒设计**：通过系统事件钩子（`SetWinEventHook`）被动响应窗口变化，防抖定时器仅在有待处理窗口时按需启动，处理完毕立即停止，空闲时不产生定时唤醒；启动初始化完成后自动裁剪工作集内存。
 
+## 安全说明与检测报告
+
+本项目完全开源、无加壳混淆、无任何联网行为。
+
+- **VirusTotal 查杀结果**：**0 / 68**（68 家安全厂商全部未检出威胁），详见 [VirusTotal 检测报告](https://www.virustotal.com/gui/file/25346ac135822cb8bbedc45c3e2fc149c325af334a202a38527576900e5dc6a2)。
+- **Microsoft Security Intelligence 备案**：已提交微软官方安全分析（Submission ID：`ca007058-6f89-4d03-9691-77c5a98cd2d5`）。
+- **SmartScreen 提示**：由于个人开源工具未购买商业代码签名证书，首次下载运行若弹出「Windows 已保护你的电脑」，点击 **「更多信息」→「仍要运行」** 即可；如有顾虑也可直接拉取源码自行编译。
+
+![VirusTotal 0/68 检测结果](docs/virustotal.png)
+
+> **发版安全校验步骤**（供维护参考）：
+> 1. 使用 `dotnet build src -c Release` 生成发布版 `MaxDesktop.exe`。
+> 2. 上传至 [VirusTotal](https://www.virustotal.com) 确认无安全厂商报毒。
+> 3. 如有 Defender / SmartScreen 拦截，前往 [Microsoft Security Intelligence 文件提交页](https://www.microsoft.com/en-us/wdsi/filesubmission)（选择 *Software developer* → *被错误地检测为恶意软件/恶意*）提交 exe 并附上开源仓库地址。
+
 ## 系统要求
 
 - Windows 11 23H2（22631.3085+）/ 24H2 / 25H2 及更新版本
