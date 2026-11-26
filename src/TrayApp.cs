@@ -48,6 +48,7 @@ internal sealed class TrayApp : ApplicationContext
             _controller = new DesktopController(_vd, _config);
             _controller.Start();
             UpdateTooltip();
+            Interop.Native.TrimWorkingSet();
         }
         catch (Exception ex)
         {

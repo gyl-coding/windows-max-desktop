@@ -23,6 +23,7 @@ internal sealed class DesktopController : IDisposable
     /// <summary>已经是最大化、但不需要处理的窗口（启动前就最大化、被过滤等），直到它被还原。</summary>
     private readonly HashSet<IntPtr> _ignoredMaximized = new();
     private readonly Dictionary<IntPtr, (PendingKind Kind, long Tick)> _pending = new();
+    private readonly List<(IntPtr Hwnd, PendingKind Kind)> _ready = new();
 
     private readonly Native.WinEventDelegate _callback; // 保持引用，防止被 GC
     private readonly List<IntPtr> _hooks = new();
@@ -56,7 +57,7 @@ internal sealed class DesktopController : IDisposable
             IntPtr.Zero, _callback, 0, 0, flags));
         _hooks.Add(Native.SetWinEventHook(Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_HIDE,
             IntPtr.Zero, _callback, 0, 0, flags));
-        _timer.Start();
+        // 定时器默认关闭，仅在有待处理窗口时按需启动，空闲时零唤醒
         Log.Info($"开始监听，已忽略 {_ignoredMaximized.Count} 个启动前已最大化的窗口");
     }
 
@@ -73,16 +74,17 @@ internal sealed class DesktopController : IDisposable
                 break;
 
             case Native.EVENT_OBJECT_SHOW:
-                if (!_config.HandleWindowsOpenedMaximized && !_managed.ContainsKey(hwnd) && Native.IsZoomed(hwnd))
+                if (!Native.IsZoomed(hwnd)) break;
+                if (!_config.HandleWindowsOpenedMaximized && !_managed.ContainsKey(hwnd))
                     _ignoredMaximized.Add(hwnd);
-                else
+                else if (_config.Enabled)
                     Enqueue(hwnd, PendingKind.Check);
                 break;
 
             case Native.EVENT_OBJECT_LOCATIONCHANGE:
-                // 快速预筛：只关心"变成最大化"或"已托管窗口状态变化"
-                if (_managed.ContainsKey(hwnd) || (Native.IsZoomed(hwnd) && !_ignoredMaximized.Contains(hwnd))
-                    || _ignoredMaximized.Contains(hwnd))
+                if (!_config.Enabled && _managed.Count == 0) break;
+                // 快速预筛：只关心"已托管/已忽略窗口状态变化"或"新变成最大化"
+                if (_managed.ContainsKey(hwnd) || _ignoredMaximized.Contains(hwnd) || Native.IsZoomed(hwnd))
                     Enqueue(hwnd, PendingKind.Check);
                 break;
         }
@@ -93,22 +95,29 @@ internal sealed class DesktopController : IDisposable
         // Closed 优先级高于 Check，不被覆盖
         if (_pending.TryGetValue(hwnd, out var existing) && existing.Kind == PendingKind.Closed) kind = PendingKind.Closed;
         _pending[hwnd] = (kind, Now);
+        if (!_timer.Enabled) _timer.Start();
     }
 
     private void ProcessPending()
     {
-        if (_busy || _pending.Count == 0) return;
+        if (_busy) return;
+        if (_pending.Count == 0) { _timer.Stop(); return; }
+
         long now = Now;
-        var ready = _pending.Where(p => now - p.Value.Tick >= _config.SettleDelayMs).ToList();
-        if (ready.Count == 0) return;
+        _ready.Clear();
+        foreach (var kv in _pending)
+        {
+            if (now - kv.Value.Tick >= _config.SettleDelayMs)
+                _ready.Add((kv.Key, kv.Value.Kind));
+        }
+        if (_ready.Count == 0) return;
 
         _busy = true;
         try
         {
-            foreach (var item in ready)
+            for (int i = 0; i < _ready.Count; i++)
             {
-                var hwnd = item.Key;
-                var kind = item.Value.Kind;
+                var (hwnd, kind) = _ready[i];
                 _pending.Remove(hwnd);
                 try
                 {
@@ -123,7 +132,9 @@ internal sealed class DesktopController : IDisposable
         }
         finally
         {
+            _ready.Clear();
             _busy = false;
+            if (_pending.Count == 0) _timer.Stop();
         }
     }
 
