@@ -55,7 +55,7 @@ MaxDesktop.exe --selftest   # 新建并删除一个测试桌面（不切换）�
 | `Mode` | `Blacklist`（排除列表外都生效）/ `Whitelist`（仅包含列表生效） | `Blacklist` |
 | `ExcludedProcesses` | 排除的进程名（不含 .exe） | 系统 Shell 进程 |
 | `IncludedProcesses` | 白名单模式下生效的进程名 | `[]` |
-| `HandleWindowsOpenedMaximized` | 软件启动时就最大化，是否也移到新桌面 | `false` |
+| `HandleWindowsOpenedMaximized` | 软件启动时就最大化，是否也移到新桌面 | `true` |
 | `SettleDelayMs` | 窗口状态稳定多久后再处理（毫秒） | `150` |
 | `RestoreOnExit` | 退出时恢复所有窗口、删除自动创建的桌面 | `true` |
 | `DesktopNameFormat` | 桌面名称格式：`{name}` 软件名、`{title}` 窗口标题、`{process}` 进程名 | `{name}` |

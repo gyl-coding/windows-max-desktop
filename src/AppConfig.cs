@@ -31,7 +31,7 @@ internal sealed class AppConfig
     ];
 
     public List<string> IncludedProcesses { get; set; } = [];
-    public bool HandleWindowsOpenedMaximized { get; set; } = false;
+    public bool HandleWindowsOpenedMaximized { get; set; } = true;
     public int SettleDelayMs { get; set; } = 150;
     public bool RestoreOnExit { get; set; } = true;
     public string DesktopNameFormat { get; set; } = "{name}";
