@@ -4,7 +4,7 @@
 
 ## 下载
 
-直接到 [Releases](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件 95 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
+直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件 95 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
 
 支持 Windows 11 23H2 (22631.3085+) / 24H2 / 25H2 及更新版本（已在 26H2 build 26300 上实测通过）。
 
