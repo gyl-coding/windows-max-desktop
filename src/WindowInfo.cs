@@ -11,7 +11,7 @@ internal static class WindowInfo
         "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow",
     };
 
-    private static readonly uint OwnPid = (uint)Process.GetCurrentProcess().Id;
+    private static readonly uint OwnPid = Native.GetCurrentProcessId();
 
     public static uint GetPid(IntPtr hwnd)
     {
@@ -70,8 +70,31 @@ internal static class WindowInfo
             }
         }
 
-        var result = format.Replace("{name}", name).Replace("{title}", title).Replace("{process}", process).Trim();
-        if (string.IsNullOrEmpty(result)) result = process;
-        return result.Length > 40 ? result.Substring(0, 40) : result;
+        return FormatName(format, name, title, process);
     }
+
+    internal const int MaxNameLength = 40;
+
+    internal static string FormatName(string format, string name, string title, string process)
+    {
+        var result = format.Replace("{name}", name).Replace("{title}", title).Replace("{process}", process).Trim();
+        if (result.Length == 0) result = process;
+        return result.Length > MaxNameLength ? result.Substring(0, MaxNameLength) : result;
+    }
+}
+
+internal sealed class Win32WindowSystem : IWindowSystem
+{
+    public static readonly Win32WindowSystem Instance = new();
+
+    private Win32WindowSystem() { }
+
+    public bool IsWindow(IntPtr hwnd) => Native.IsWindow(hwnd);
+    public bool IsZoomed(IntPtr hwnd) => Native.IsZoomed(hwnd);
+    public bool IsIconic(IntPtr hwnd) => Native.IsIconic(hwnd);
+    public bool IsVisible(IntPtr hwnd) => Native.IsWindowVisible(hwnd);
+    public bool IsAppWindow(IntPtr hwnd) => WindowInfo.IsAppWindow(hwnd);
+    public string GetProcessName(IntPtr hwnd) => WindowInfo.GetProcessName(WindowInfo.GetPid(hwnd));
+    public string BuildDesktopName(IntPtr hwnd, string format) => WindowInfo.BuildDesktopName(hwnd, format);
+    public void ForceForeground(IntPtr hwnd) => Native.ForceForeground(hwnd);
 }

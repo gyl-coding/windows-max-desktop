@@ -3,7 +3,7 @@ namespace MaxDesktop;
 internal static class Log
 {
     private static readonly object Lock = new();
-    public static string FilePath { get; } = Path.Combine(AppConfig.Dir, "log.txt");
+    public static string FilePath { get; internal set; } = Path.Combine(AppConfig.Dir, "log.txt");
     private const long MaxSize = 1024 * 1024;
 
     public static void Info(string msg) => Write("INFO", msg);
@@ -16,7 +16,7 @@ internal static class Log
         {
             lock (Lock)
             {
-                Directory.CreateDirectory(AppConfig.Dir);
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
                 var fi = new FileInfo(FilePath);
                 if (fi.Exists && fi.Length > MaxSize)
                 {

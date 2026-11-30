@@ -13,6 +13,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem _autoStartItem;
     private readonly VirtualDesktopService _vd = new();
     private readonly DesktopController? _controller;
+    private readonly WinEventMonitor? _monitor;
     private AppConfig _config;
 
     public TrayApp()
@@ -45,8 +46,9 @@ internal sealed class TrayApp : ApplicationContext
         try
         {
             _vd.Initialize();
-            _controller = new DesktopController(_vd, _config);
-            _controller.Start();
+            _controller = new DesktopController(_vd, Win32WindowSystem.Instance, _config);
+            _monitor = new WinEventMonitor(_controller);
+            _monitor.Start();
             UpdateTooltip();
             Interop.Native.TrimWorkingSet();
         }
@@ -103,8 +105,8 @@ internal sealed class TrayApp : ApplicationContext
     {
         try
         {
+            _monitor?.Dispose();
             if (_config.RestoreOnExit) _controller?.RestoreAll();
-            _controller?.Dispose();
         }
         catch (Exception ex)
         {

@@ -4,7 +4,7 @@
 
 ## 下载
 
-直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件 95 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
+直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件约 65 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
 
 支持 Windows 11 23H2 (22631.3085+) / 24H2 / 25H2 及更新版本（已在 26H2 build 26300 上实测通过）。
 
@@ -13,13 +13,17 @@
 ## 行为说明
 
 - 最大化窗口：新建桌面并用软件名命名，把窗口移过去并切换。
-- 取消最大化：移回原来的桌面，切回去，删掉临时桌面。
-- 最小化不会触发还原；托管窗口关闭或隐藏到托盘时自动清掉对应桌面。
+- 取消最大化：窗口回到**主桌面**（最大化前所在的普通桌面，通常就是默认桌面），切回去，删掉临时桌面。即使是在别的临时桌面上打开再最大化的软件，也会回到主桌面，而不是另一个软件的临时桌面。
+- 关闭软件（或隐藏到托盘）：如果当前正在看它的桌面，会回到**上一个访问的桌面**，然后删掉临时桌面。
+
+  > 例：依次最大化 A、B、C，得到 A、B、C 三个桌面。从 B 切到 C 后：关闭 C → 回到 B；取消 C 的最大化 → C 回到默认桌面并切过去。
+- 后台软件自己还原/退出时只清理桌面，不会把你从当前桌面拉走。
+- 最小化不会触发还原。
 - 工具启动前就已经最大化的窗口不会动它，先还原再最大化一次即可。
 - 资源管理器重启后会自动重连。
 - 右键托盘图标可以暂停/启用、开关开机自启、打开配置文件或日志；退出时会把所有托管窗口放回原桌面。
 
-平时常驻内存约 2~3 MB，空闲时 CPU 占用 0%（纯事件监听，无后台轮询）。
+平时常驻内存约 2~3 MB，空闲时 CPU 占用 0%（纯事件监听，无后台轮询；没有临时桌面时连桌面访问记录都不跟踪）。
 
 ## 安全检测
 
@@ -60,6 +64,12 @@
 ```powershell
 dotnet build src -c Release
 # 输出：src/bin/Release/net48/MaxDesktop.exe
+```
+
+单元测试（核心逻辑通过接口隔离了系统调用，用内存模拟的虚拟桌面跑，不会动你真实的桌面）：
+
+```powershell
+dotnet test tests
 ```
 
 可以跑一下自检确认当前系统接口是否可用（新建并删除一个测试桌面，不切换，退出码 0 表示正常）：

@@ -168,38 +168,17 @@ public static class IconMaker
         return bmp;
     }
 
-    static byte[] ToDib(Bitmap bmp)
-    {
-        int w = bmp.Width, h = bmp.Height;
-        var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        var pixels = new byte[w * h * 4];
-        Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-        bmp.UnlockBits(data);
-
-        int maskStride = ((w + 31) / 32) * 4;
-        using (var ms = new MemoryStream())
-        using (var bw = new BinaryWriter(ms))
-        {
-            bw.Write(40); bw.Write(w); bw.Write(h * 2); bw.Write((short)1); bw.Write((short)32);
-            bw.Write(0); bw.Write(w * h * 4 + maskStride * h); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
-            for (int y = h - 1; y >= 0; y--) bw.Write(pixels, y * w * 4, w * 4);   // 自下而上 BGRA
-            bw.Write(new byte[maskStride * h]);                                      // AND 掩码（全 0，靠 alpha）
-            return ms.ToArray();
-        }
-    }
-
+    // 所有尺寸都存为 PNG 帧（Vista+ 支持），比未压缩 DIB 小得多，直接减小 exe 体积
     public static void WriteIco(string path, int[] sizes)
     {
         var images = new List<byte[]>();
         foreach (var sz in sizes)
         {
             using (var bmp = Render(sz))
+            using (var ms = new MemoryStream())
             {
-                if (sz >= 256)
-                {
-                    using (var ms = new MemoryStream()) { bmp.Save(ms, ImageFormat.Png); images.Add(ms.ToArray()); }
-                }
-                else images.Add(ToDib(bmp));
+                bmp.Save(ms, ImageFormat.Png);
+                images.Add(ms.ToArray());
             }
         }
 

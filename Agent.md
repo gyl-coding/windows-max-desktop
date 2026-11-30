@@ -26,3 +26,31 @@
 git push origin --tags
 git push gitee --tags
 ```
+
+## 每次修改代码后的必做事项
+
+任何对 `src/` 的改动，在提交前都必须完成以下检查，并在提交说明或回复中列出结果：
+
+1. **代码性能**：钩子回调（尤其是 `EVENT_OBJECT_LOCATIONCHANGE` 热路径）只做字典查询和必要的轻量系统调用，不做 COM 调用、不分配大对象、不用 LINQ；COM 操作只放在定时器中批量处理。
+2. **后台资源占用**：空闲时必须零唤醒（无待处理事件时定时器停止，禁止轮询）；不新增常驻线程；新增的集合要有上限或能随窗口/桌面释放而清理；常驻内存保持在约 2~3 MB。
+3. **exe 大小**：只依赖系统自带的 .NET Framework 4.8，不引入 NuGet 包到主程序；不用 record 等会生成大量额外代码的语法；资源（如图标）用压缩格式。对比改动前后 `src/bin/Release/net48/MaxDesktop.exe` 的大小，若明显变大需说明原因。
+4. **单元测试**：新增或修改的逻辑必须在 `tests/` 中补充对应测试（系统调用通过 `IVirtualDesktops` / `IWindowSystem` 接口用模拟实现替换），并保证全部测试通过：
+   ```powershell
+   dotnet build src -c Release   # 0 警告 0 错误
+   dotnet test tests             # 全部通过
+   ```
+5. **同步文档**：行为或配置有变化时同步更新 `README.md`。
+
+## 发布规范
+
+每次发版（升级 `src/MaxDesktop.csproj` 中的 `<Version>` 后）必须**同时发布到 GitHub 与 Gitee 两个仓库的 Releases，并上传 `MaxDesktop.exe`**，同样先 GitHub 后 Gitee。统一使用发布脚本，自动完成编译 → 单元测试 → 打 tag → 推送两个仓库 → 创建两个 Release 并上传 exe：
+
+```powershell
+$env:GITHUB_TOKEN = "<GitHub PAT，需 repo 权限>"
+$env:GITEE_TOKEN  = "<Gitee 私人令牌，需 projects 权限>"
+powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Notes "本次更新说明"
+```
+
+- 先用 `-DryRun` 只编译和测试，确认无误再正式发布。
+- 令牌只通过环境变量传入，**禁止写入仓库或日志**。
+- 编译或测试失败、tag 已存在、工作区有未提交改动时脚本会中止，不得绕过。

@@ -1,0 +1,176 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace MaxDesktop.Tests;
+
+public class AppConfigTests
+{
+    [Fact]
+    public void Defaults_AreSensible()
+    {
+        var c = new AppConfig();
+        Assert.True(c.Enabled);
+        Assert.Equal(FilterMode.Blacklist, c.Mode);
+        Assert.Equal(150, c.SettleDelayMs);
+        Assert.Equal("{name}", c.DesktopNameFormat);
+        Assert.False(c.IsProcessAllowed("Taskmgr"));
+        Assert.True(c.IsProcessAllowed("chrome"));
+    }
+
+    [Fact]
+    public void Parse_ReadsAllKeys_IgnoringCommentsAndSections()
+    {
+        var c = AppConfig.Parse(new[]
+        {
+            "; comment", "# comment", "[section]", "", "garbage line",
+            "enabled = false",
+            "Mode=whitelist",
+            "IncludedProcesses = chrome, Code，notepad.exe; WINWORD",
+            "ExcludedProcesses=",
+            "HandleWindowsOpenedMaximized=0",
+            "SettleDelayMs=250",
+            "RestoreOnExit=FALSE",
+            "DesktopNameFormat={process} - {title}",
+        });
+
+        Assert.False(c.Enabled);
+        Assert.Equal(FilterMode.Whitelist, c.Mode);
+        Assert.Equal(new[] { "chrome", "Code", "notepad.exe", "WINWORD" }, c.IncludedProcesses);
+        Assert.Empty(c.ExcludedProcesses);
+        Assert.False(c.HandleWindowsOpenedMaximized);
+        Assert.Equal(250, c.SettleDelayMs);
+        Assert.False(c.RestoreOnExit);
+        Assert.Equal("{process} - {title}", c.DesktopNameFormat);
+    }
+
+    [Theory]
+    [InlineData("true", false, true)]
+    [InlineData("1", false, true)]
+    [InlineData("false", true, false)]
+    [InlineData("0", true, false)]
+    [InlineData("maybe", true, true)]
+    [InlineData("maybe", false, false)]
+    public void Parse_Bool(string value, bool initial, bool expected)
+    {
+        var c = AppConfig.Parse(new[] { $"Enabled={initial}", $"Enabled={value}" });
+        Assert.Equal(expected, c.Enabled);
+    }
+
+    [Fact]
+    public void Parse_InvalidValues_KeepDefaults()
+    {
+        var c = AppConfig.Parse(new[] { "Mode=bogus", "SettleDelayMs=abc", "DesktopNameFormat=" });
+        Assert.Equal(FilterMode.Blacklist, c.Mode);
+        Assert.Equal(150, c.SettleDelayMs);
+        Assert.Equal("{name}", c.DesktopNameFormat);
+    }
+
+    [Fact]
+    public void Parse_NegativeDelay_ClampedToZero()
+    {
+        Assert.Equal(0, AppConfig.Parse(new[] { "SettleDelayMs=-5" }).SettleDelayMs);
+    }
+
+    [Theory]
+    [InlineData("notepad", true)]
+    [InlineData("NOTEPAD", true)]
+    [InlineData("chrome", true)]
+    [InlineData("code", false)]
+    public void Whitelist_MatchesCaseInsensitive_WithOrWithoutExe(string process, bool expected)
+    {
+        var c = new AppConfig { Mode = FilterMode.Whitelist, IncludedProcesses = ["Notepad.exe", "chrome"] };
+        Assert.Equal(expected, c.IsProcessAllowed(process));
+    }
+
+    [Fact]
+    public void Blacklist_ExcludesListedProcess()
+    {
+        var c = new AppConfig { ExcludedProcesses = ["foo.EXE"] };
+        Assert.False(c.IsProcessAllowed("FOO"));
+        Assert.True(c.IsProcessAllowed("bar"));
+    }
+
+    [Fact]
+    public void ReplacingList_InvalidatesCachedLookup()
+    {
+        var c = new AppConfig();
+        Assert.True(c.IsProcessAllowed("chrome"));
+        c.ExcludedProcesses = ["chrome"];
+        Assert.False(c.IsProcessAllowed("chrome"));
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTrips()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "MaxDesktop.Tests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "config.ini");
+        try
+        {
+            var c = new AppConfig
+            {
+                Enabled = false, Mode = FilterMode.Whitelist, IncludedProcesses = ["a", "b"],
+                ExcludedProcesses = ["x"], HandleWindowsOpenedMaximized = false, SettleDelayMs = 42,
+                RestoreOnExit = false, DesktopNameFormat = "{title}",
+            };
+            c.Save(path);
+            var r = AppConfig.Load(path);
+
+            Assert.False(r.Enabled);
+            Assert.Equal(FilterMode.Whitelist, r.Mode);
+            Assert.Equal(new[] { "a", "b" }, r.IncludedProcesses);
+            Assert.Equal(new[] { "x" }, r.ExcludedProcesses);
+            Assert.False(r.HandleWindowsOpenedMaximized);
+            Assert.Equal(42, r.SettleDelayMs);
+            Assert.False(r.RestoreOnExit);
+            Assert.Equal("{title}", r.DesktopNameFormat);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Load_MissingFile_CreatesDefault()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "MaxDesktop.Tests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "config.ini");
+        try
+        {
+            var c = AppConfig.Load(path);
+            Assert.True(File.Exists(path));
+            Assert.True(c.Enabled);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+}
+
+public class WindowInfoTests
+{
+    [Theory]
+    [InlineData("{name}", "Google Chrome")]
+    [InlineData("{process}", "chrome")]
+    [InlineData("{name} - {title}", "Google Chrome - New Tab")]
+    [InlineData("  {name}  ", "Google Chrome")]
+    public void FormatName_Placeholders(string format, string expected)
+    {
+        Assert.Equal(expected, WindowInfo.FormatName(format, "Google Chrome", "New Tab", "chrome"));
+    }
+
+    [Fact]
+    public void FormatName_EmptyResult_FallsBackToProcess()
+    {
+        Assert.Equal("chrome", WindowInfo.FormatName("{title}", "x", "", "chrome"));
+    }
+
+    [Fact]
+    public void FormatName_TruncatesLongNames()
+    {
+        var r = WindowInfo.FormatName("{title}", "x", new string('a', 100), "p");
+        Assert.Equal(WindowInfo.MaxNameLength, r.Length);
+    }
+}

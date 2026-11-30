@@ -7,7 +7,7 @@ namespace MaxDesktop;
 /// 虚拟桌面操作封装。所有调用需在 STA(UI) 线程执行。
 /// explorer 重启后 COM 对象失效，会自动重新初始化并重试一次。
 /// </summary>
-internal sealed class VirtualDesktopService
+internal sealed class VirtualDesktopService : IVirtualDesktops
 {
     private IDesktopInternal? _internal;
     private IApplicationViewCollection? _views;
@@ -79,7 +79,6 @@ internal sealed class VirtualDesktopService
 
     public Guid GetCurrentDesktopId() => Call(() => _internal!.GetCurrentDesktop().GetId());
 
-    /// <summary>窗口所在桌面 Id；窗口被"固定到所有桌面"等情况返回 null。</summary>
     public Guid? GetWindowDesktopId(IntPtr hwnd)
     {
         return Call(() =>
@@ -113,6 +112,23 @@ internal sealed class VirtualDesktopService
 
     public bool DesktopExists(Guid id) => Call(() => TryFind(id) != null);
 
+    public IReadOnlyList<Guid> GetDesktopIds()
+    {
+        return Call(() =>
+        {
+            var array = _internal!.GetDesktops();
+            array.GetCount(out int count);
+            var ids = new List<Guid>(count);
+            var iid = typeof(IVirtualDesktop).GUID;
+            for (int i = 0; i < count; i++)
+            {
+                array.GetAt(i, ref iid, out var obj);
+                ids.Add(((IVirtualDesktop)obj).GetId());
+            }
+            return (IReadOnlyList<Guid>)ids;
+        });
+    }
+
     public void MoveWindowToDesktop(IntPtr hwnd, Guid desktopId)
     {
         Call(() =>
@@ -127,7 +143,6 @@ internal sealed class VirtualDesktopService
 
     public void SwitchTo(Guid desktopId) => Call(() => _internal!.SwitchDesktop(_internal.FindDesktop(desktopId)));
 
-    /// <summary>删除桌面，桌面上剩余的窗口会被系统移到 fallback 桌面。</summary>
     public void RemoveDesktop(Guid desktopId, Guid fallbackId)
     {
         Call(() =>
@@ -137,16 +152,6 @@ internal sealed class VirtualDesktopService
             var fallback = TryFind(fallbackId) ?? GetFirstDesktopExcept(desktopId);
             if (fallback == null) return;
             _internal!.RemoveDesktop(desktop, fallback);
-        });
-    }
-
-    /// <summary>返回可用的"原始桌面"：优先 preferred，不存在则取第一个桌面（排除 exclude）。</summary>
-    public Guid ResolveOrigin(Guid preferred, Guid exclude)
-    {
-        return Call(() =>
-        {
-            if (TryFind(preferred) != null) return preferred;
-            return GetFirstDesktopExcept(exclude)?.GetId() ?? preferred;
         });
     }
 
