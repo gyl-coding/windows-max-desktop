@@ -56,7 +56,19 @@ internal sealed class Harness
 
     public void Minimize(IntPtr h)
     {
+        // 真实系统中最小化后 IsZoomed 返回 false，恢复时才重新变为最大化
         Win[h].Iconic = true;
+        Win[h].Zoomed = false;
+        Event(Native.EVENT_OBJECT_LOCATIONCHANGE, h);
+        Settle();
+    }
+
+    /// <summary>从任务栏恢复一个"最大化后最小化"的窗口。</summary>
+    public void RestoreFromTaskbar(IntPtr h)
+    {
+        Vd.Current = Vd.DesktopOf(h);
+        Win[h].Iconic = false;
+        Win[h].Zoomed = true;
         Event(Native.EVENT_OBJECT_LOCATIONCHANGE, h);
         Settle();
     }
@@ -342,16 +354,69 @@ public class DesktopControllerTests
         Assert.Null(t.Vd.Find("A"));
     }
 
+    // ---------- 最小化 → 回到主桌面 ----------
+
     [Fact]
-    public void Minimize_DoesNotRestore()
+    public void Minimize_ReturnsToDefaultDesktop_AndRemovesTempDesktop()
+    {
+        var t = new Harness();
+        t.OpenMaximized("A");
+        var b = t.OpenMaximized("B");
+        var c = t.OpenMaximized("C");
+        t.UserSwitchTo(b);
+        t.UserSwitchTo(c);
+        t.Win.Foreground = IntPtr.Zero;
+
+        t.Minimize(c);
+
+        Assert.Equal("Default", t.CurrentName);
+        Assert.Equal(t.Vd.Default, t.Vd.DesktopOf(c)); // 在默认桌面的任务栏上能看到它
+        Assert.Null(t.Vd.Find("C"));
+        Assert.NotNull(t.Vd.Find("A"));
+        Assert.NotNull(t.Vd.Find("B"));
+        Assert.NotEqual(c, t.Win.Foreground);          // 最小化的窗口不抢前台
+        Assert.Equal(2, t.C.ManagedCount);
+    }
+
+    [Fact]
+    public void Minimize_ThenRestoreFromTaskbar_RecreatesDesktop()
     {
         var t = new Harness();
         var c = t.OpenMaximized("C");
+        t.Minimize(c);
+        Assert.Single(t.Vd.Desktops);
 
-        t.Win[c].Zoomed = false;
+        t.RestoreFromTaskbar(c);
+
+        Assert.Equal("C", t.CurrentName);
+        Assert.Equal(2, t.Vd.Desktops.Count);
+        Assert.Equal(c, t.Win.Foreground);
+    }
+
+    [Fact]
+    public void Minimize_InBackground_DoesNotSwitch()
+    {
+        var t = new Harness();
+        var a = t.OpenMaximized("A");
+        t.OpenMaximized("B");
+
+        t.Minimize(a);
+
+        Assert.Equal("B", t.CurrentName);
+        Assert.Null(t.Vd.Find("A"));
+    }
+
+    [Fact]
+    public void Minimize_WhenDisabledInConfig_StaysOnDesktop()
+    {
+        var t = new Harness();
+        t.Config.ReturnHomeOnMinimize = false;
+        var c = t.OpenMaximized("C");
+
         t.Minimize(c);
 
         Assert.NotNull(t.Vd.Find("C"));
+        Assert.Equal("C", t.CurrentName);
         Assert.Equal(1, t.C.ManagedCount);
     }
 

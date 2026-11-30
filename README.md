@@ -4,7 +4,9 @@
 
 ## 下载
 
-直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件约 65 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
+直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件约 70 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
+
+首次运行会弹窗让你选择安装目录（默认 `%LOCALAPPDATA%\Programs\MaxDesktop`，装过旧版会默认选旧版所在目录），exe 会被移动过去，配置文件和日志也都放在这个目录。以后下载新版直接双击，选同一个目录即可覆盖升级（需先从托盘退出旧版）；旧版 `%APPDATA%\MaxDesktop` 下的配置会自动迁移，开机自启也会自动指向新位置。
 
 支持 Windows 11 23H2 (22631.3085+) / 24H2 / 25H2 及更新版本（已在 26H2 build 26300 上实测通过）。
 
@@ -17,8 +19,8 @@
 - 关闭软件（或隐藏到托盘）：如果当前正在看它的桌面，会回到**上一个访问的桌面**，然后删掉临时桌面。
 
   > 例：依次最大化 A、B、C，得到 A、B、C 三个桌面。从 B 切到 C 后：关闭 C → 回到 B；取消 C 的最大化 → C 回到默认桌面并切过去。
-- 后台软件自己还原/退出时只清理桌面，不会把你从当前桌面拉走。
-- 最小化不会触发还原。
+- 最小化：同样回到主桌面并删掉临时桌面，最小化的窗口留在主桌面的任务栏上；从任务栏点开恢复成最大化时会自动重新建桌面并切过去。
+- 后台软件自己还原/最小化/退出时只清理桌面，不会把你从当前桌面拉走。
 - 工具启动前就已经最大化的窗口不会动它，先还原再最大化一次即可。
 - 资源管理器重启后会自动重连。
 - 右键托盘图标可以暂停/启用、开关开机自启、打开配置文件或日志；退出时会把所有托管窗口放回原桌面。
@@ -36,7 +38,7 @@
 
 ## 配置
 
-首次运行会在 `%APPDATA%\MaxDesktop\config.ini` 生成默认配置，改完后在托盘菜单点「重新加载配置」生效。日志在同目录的 `log.txt`。
+首次运行会在安装目录（exe 所在目录）生成默认配置 `config.ini`，改完后在托盘菜单点「重新加载配置」生效。日志在同目录的 `log.txt`。
 
 | 配置项 | 说明 | 默认值 |
 |---|---|---|
@@ -45,6 +47,7 @@
 | `ExcludedProcesses` | 排除的进程名（不含 `.exe`，逗号分隔） | 系统常见 Shell 进程 |
 | `IncludedProcesses` | 白名单模式生效的进程名 | 空 |
 | `HandleWindowsOpenedMaximized` | 启动时就是最大化的窗口是否也处理 | `true` |
+| `ReturnHomeOnMinimize` | 最小化时是否回到主桌面并删掉临时桌面 | `true` |
 | `SettleDelayMs` | 状态稳定延迟（毫秒），避开动画 | `150` |
 | `RestoreOnExit` | 退出时是否还原所有窗口并删掉临时桌面 | `true` |
 | `DesktopNameFormat` | 桌面命名模板：`{name}` 软件名、`{title}` 标题、`{process}` 进程名 | `{name}` |

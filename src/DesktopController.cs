@@ -171,8 +171,15 @@ internal sealed class DesktopController
 
         if (_managed.TryGetValue(hwnd, out var m))
         {
-            // 最小化不算取消最大化；还原为普通窗口才回到主桌面
-            if (!zoomed && !iconic && _win.IsVisible(hwnd)) Restore(m);
+            if (iconic)
+            {
+                // 最小化：回主桌面并删临时桌面；窗口仍是"最大化"状态，从任务栏恢复时会重新建桌面
+                if (_config.ReturnHomeOnMinimize) Restore(m, focus: false);
+            }
+            else if (!zoomed && _win.IsVisible(hwnd))
+            {
+                Restore(m, focus: true);
+            }
             return;
         }
 
@@ -225,8 +232,8 @@ internal sealed class DesktopController
         Log.Info($"最大化：「{name}」→ 新桌面 {desktop}");
     }
 
-    /// <summary>取消最大化：窗口回到主桌面，删除临时桌面。</summary>
-    private void Restore(Managed m)
+    /// <summary>取消最大化 / 最小化：窗口回到主桌面，删除临时桌面。</summary>
+    private void Restore(Managed m, bool focus)
     {
         Forget(m);
         var home = ResolveHome(m);
@@ -247,9 +254,9 @@ internal sealed class DesktopController
         if (viewing)
         {
             Visit(home);
-            _win.ForceForeground(m.Hwnd);
+            if (focus) _win.ForceForeground(m.Hwnd);
         }
-        Log.Info($"还原：「{m.Name}」→ 回到主桌面 {home}，已删除桌面 {m.DesktopId}");
+        Log.Info($"{(focus ? "还原" : "最小化")}：「{m.Name}」→ 回到主桌面 {home}，已删除桌面 {m.DesktopId}");
     }
 
     /// <summary>关闭/隐藏：若正在看该桌面则回到上一个访问的桌面，然后删除临时桌面。</summary>

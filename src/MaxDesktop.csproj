@@ -1,8 +1,8 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- .NET Framework 4.8：Win10 1903+ / Win11 系统自带，无需安装运行时 -->
+    <!-- .NET Framework 4.8锛歐in10 1903+ / Win11 绯荤粺鑷甫锛屾棤闇€瀹夎杩愯鏃?-->
     <TargetFramework>net48</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -11,9 +11,9 @@
     <RootNamespace>MaxDesktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <Product>MaxDesktop</Product>
-    <Description>最大化窗口时自动移动到独立虚拟桌面</Description>
+    <Description>鏈€澶у寲绐楀彛鏃惰嚜鍔ㄧЩ鍔ㄥ埌鐙珛铏氭嫙妗岄潰</Description>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -22,7 +22,7 @@
     <SatelliteResourceLanguages>none</SatelliteResourceLanguages>
   </PropertyGroup>
 
-  <!-- 发布版不生成 pdb、不在 exe 中写调试目录 -->
+  <!-- 鍙戝竷鐗堜笉鐢熸垚 pdb銆佷笉鍦?exe 涓啓璋冭瘯鐩綍 -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

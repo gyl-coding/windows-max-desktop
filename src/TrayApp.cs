@@ -5,8 +5,8 @@ namespace MaxDesktop;
 
 internal sealed class TrayApp : ApplicationContext
 {
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppName = "MaxDesktop";
+    private const string RunKey = Installer.RunKey;
+    private const string AppName = Installer.AppName;
 
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _enabledItem;

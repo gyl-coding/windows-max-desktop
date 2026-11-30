@@ -11,10 +11,15 @@ internal enum FilterMode
 
 internal sealed class AppConfig
 {
-    public static string Dir { get; } =
+    /// <summary>配置与日志放在 exe 所在目录（安装目录）。</summary>
+    public static string Dir { get; } = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
+
+    /// <summary>旧版本的配置目录，安装时迁移用。</summary>
+    public static string LegacyDir { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MaxDesktop");
 
-    public static string FilePath { get; } = Path.Combine(Dir, "config.ini");
+    public const string FileName = "config.ini";
+    public static string FilePath { get; } = Path.Combine(Dir, FileName);
 
     public bool Enabled { get; set; } = true;
     public FilterMode Mode { get; set; } = FilterMode.Blacklist;
@@ -41,6 +46,7 @@ internal sealed class AppConfig
     private HashSet<string>? _excludedSet, _includedSet;
 
     public bool HandleWindowsOpenedMaximized { get; set; } = true;
+    public bool ReturnHomeOnMinimize { get; set; } = true;
     public int SettleDelayMs { get; set; } = 150;
     public bool RestoreOnExit { get; set; } = true;
     public string DesktopNameFormat { get; set; } = "{name}";
@@ -90,6 +96,7 @@ internal sealed class AppConfig
             case "excludedprocesses": ExcludedProcesses = ParseList(value); break;
             case "includedprocesses": IncludedProcesses = ParseList(value); break;
             case "handlewindowsopenedmaximized": HandleWindowsOpenedMaximized = ParseBool(value, HandleWindowsOpenedMaximized); break;
+            case "returnhomeonminimize": ReturnHomeOnMinimize = ParseBool(value, ReturnHomeOnMinimize); break;
             case "settledelayms":
                 if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var d)) SettleDelayMs = Math.Max(0, d);
                 break;
@@ -127,6 +134,9 @@ internal sealed class AppConfig
             
             ; 软件启动时就是最大化状态，是否也移到新桌面
             HandleWindowsOpenedMaximized={B(HandleWindowsOpenedMaximized)}
+            
+            ; 最小化时回到主桌面并删除临时桌面（从任务栏恢复时会重新建桌面）
+            ReturnHomeOnMinimize={B(ReturnHomeOnMinimize)}
             
             ; 窗口状态稳定多少毫秒后再处理（避开最大化动画）
             SettleDelayMs={SettleDelayMs}
