@@ -49,20 +49,25 @@ internal sealed class AppConfig
     public bool ReturnHomeOnMinimize { get; set; } = true;
     public int SettleDelayMs { get; set; } = 150;
     public bool RestoreOnExit { get; set; } = true;
+    public UpdateInterval UpdateInterval { get; set; } = UpdateInterval.Day;
     public string DesktopNameFormat { get; set; } = "{name}";
 
     public static AppConfig Load() => Load(FilePath);
 
-    /// <summary>以磁盘上的配置为准只修改 Enabled 并保存，避免覆盖用户手动改过但还没重新加载的内容。</summary>
-    public static AppConfig SaveEnabled(bool enabled) => SaveEnabled(FilePath, enabled);
+    /// <summary>以磁盘上的配置为准修改部分字段并保存，避免覆盖用户手动改过但还没重新加载的内容。</summary>
+    public static AppConfig Modify(Action<AppConfig> change) => Modify(FilePath, change);
 
-    internal static AppConfig SaveEnabled(string path, bool enabled)
+    internal static AppConfig Modify(string path, Action<AppConfig> change)
     {
         var c = Load(path);
-        c.Enabled = enabled;
+        change(c);
         c.Save(path);
         return c;
     }
+
+    public static AppConfig SaveEnabled(bool enabled) => SaveEnabled(FilePath, enabled);
+
+    internal static AppConfig SaveEnabled(string path, bool enabled) => Modify(path, c => c.Enabled = enabled);
 
     internal static AppConfig Load(string path)
     {
@@ -112,6 +117,10 @@ internal sealed class AppConfig
                 if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var d)) SettleDelayMs = Math.Max(0, d);
                 break;
             case "restoreonexit": RestoreOnExit = ParseBool(value, RestoreOnExit); break;
+            case "updateinterval":
+                if (Enum.TryParse<UpdateInterval>(value, true, out var ui) && Enum.IsDefined(typeof(UpdateInterval), ui))
+                    UpdateInterval = ui;
+                break;
             case "desktopnameformat": if (value.Length > 0) DesktopNameFormat = value; break;
         }
     }
@@ -154,6 +163,9 @@ internal sealed class AppConfig
             
             ; 退出程序时把窗口移回原桌面并删除自动创建的桌面
             RestoreOnExit={B(RestoreOnExit)}
+            
+            ; 自动检查更新频率：Hour=每小时 Day=每天 Week=每周 Off=关闭（优先从 Gitee 获取，失败再从 GitHub）
+            UpdateInterval={UpdateInterval}
             
             ; 桌面名称格式：{"{name}"}=软件名称 {"{title}"}=窗口标题 {"{process}"}=进程名
             DesktopNameFormat={DesktopNameFormat}

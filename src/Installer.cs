@@ -11,7 +11,7 @@ internal static class Installer
 {
     public const string CleanupArg = "--cleanup";
     public const string AppName = "MaxDesktop";
-    private const string AppKey = @"Software\MaxDesktop";
+    internal const string AppKey = @"Software\MaxDesktop";
     private const string ExeName = "MaxDesktop.exe";
 
     /// <summary>

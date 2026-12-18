@@ -7,21 +7,39 @@ internal sealed class TrayApp : ApplicationContext
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _enabledItem;
     private readonly ToolStripMenuItem _autoStartItem;
+    private readonly ToolStripMenuItem[] _intervalItems;
     private readonly VirtualDesktopService _vd = new();
     private readonly DesktopController? _controller;
     private readonly WinEventMonitor? _monitor;
+    private readonly UpdateService _updates;
     private AppConfig _config;
 
-    public TrayApp()
+    public TrayApp(bool updated)
     {
         _config = AppConfig.Load();
 
         _enabledItem = new ToolStripMenuItem("启用", null, (_, _) => ToggleEnabled()) { Checked = _config.Enabled };
         _autoStartItem = new ToolStripMenuItem("开机自启", null, (_, _) => ToggleAutoStart()) { Checked = AutoStart.IsEnabled };
 
+        _intervalItems =
+        [
+            MakeIntervalItem("每小时", UpdateInterval.Hour),
+            MakeIntervalItem("每天", UpdateInterval.Day),
+            MakeIntervalItem("每周", UpdateInterval.Week),
+            MakeIntervalItem("关闭", UpdateInterval.Off),
+        ];
+
+        var updateMenu = new ToolStripMenuItem("自动更新");
+        updateMenu.DropDownItems.Add(new ToolStripMenuItem($"当前版本 v{Updater.CurrentVersionText}") { Enabled = false });
+        updateMenu.DropDownItems.Add(new ToolStripSeparator());
+        foreach (var item in _intervalItems) updateMenu.DropDownItems.Add(item);
+        updateMenu.DropDownItems.Add(new ToolStripSeparator());
+        updateMenu.DropDownItems.Add("立即检查更新", null, (_, _) => _updates?.CheckNow());
+
         var menu = new ContextMenuStrip();
         menu.Items.Add(_enabledItem);
         menu.Items.Add(_autoStartItem);
+        menu.Items.Add(updateMenu);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("编辑配置", null, (_, _) => OpenFile(AppConfig.FilePath));
         menu.Items.Add("重新加载配置", null, (_, _) => ReloadConfig());
@@ -33,11 +51,19 @@ internal sealed class TrayApp : ApplicationContext
         {
             Icon = Interop.Native.LoadAppIcon(SystemInformation.SmallIconSize.Width)
                    ?? Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application,
-            Text = "MaxDesktop - 最大化独立桌面",
+            Text = $"MaxDesktop v{Updater.CurrentVersionText}",
             ContextMenuStrip = menu,
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => ToggleEnabled();
+
+        RefreshUpdateMenu();
+
+        _updates = new UpdateService(
+            () => _controller?.ManagedCount ?? 0,
+            (title, msg, icon) => _icon.ShowBalloonTip(3000, title, msg, icon),
+            (exe, old) => { Program.RequestRestart(exe, old); ExitThread(); });
+        _updates.Start(_config.UpdateInterval);
 
         try
         {
@@ -46,6 +72,7 @@ internal sealed class TrayApp : ApplicationContext
             _monitor = new WinEventMonitor(_controller);
             _monitor.Start();
             UpdateTooltip();
+            if (updated) _icon.ShowBalloonTip(3000, "MaxDesktop", $"已更新到 v{Updater.CurrentVersionText}", ToolTipIcon.Info);
             Interop.Native.TrimWorkingSet();
         }
         catch (Exception ex)
@@ -54,6 +81,25 @@ internal sealed class TrayApp : ApplicationContext
             _icon.ShowBalloonTip(5000, "MaxDesktop 初始化失败", ex.Message, ToolTipIcon.Error);
             _enabledItem.Enabled = false;
         }
+    }
+
+    private ToolStripMenuItem MakeIntervalItem(string text, UpdateInterval interval) =>
+        new(text, null, (_, _) => SetUpdateInterval(interval)) { Tag = interval };
+
+    private void RefreshUpdateMenu()
+    {
+        foreach (var item in _intervalItems)
+            item.Checked = (UpdateInterval)item.Tag == _config.UpdateInterval;
+    }
+
+    private void SetUpdateInterval(UpdateInterval interval)
+    {
+        _config = AppConfig.Modify(c => c.UpdateInterval = interval);
+        _controller?.UpdateConfig(_config);
+        _enabledItem.Checked = _config.Enabled;
+        RefreshUpdateMenu();
+        _updates.Configure(interval);
+        UpdateTooltip();
     }
 
     private void ToggleEnabled()
@@ -70,12 +116,14 @@ internal sealed class TrayApp : ApplicationContext
         _config = AppConfig.Load();
         _controller?.UpdateConfig(_config);
         _enabledItem.Checked = _config.Enabled;
+        RefreshUpdateMenu();
+        _updates.Configure(_config.UpdateInterval);
         UpdateTooltip();
         _icon.ShowBalloonTip(2000, "MaxDesktop", "配置已重新加载", ToolTipIcon.Info);
     }
 
     private void UpdateTooltip() =>
-        _icon.Text = $"MaxDesktop - {(_config.Enabled ? "已启用" : "已暂停")} ({_vd.Variant})";
+        _icon.Text = $"MaxDesktop v{Updater.CurrentVersionText} - {(_config.Enabled ? "已启用" : "已暂停")} ({_vd.Variant})";
 
     private void ToggleAutoStart()
     {
@@ -94,6 +142,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         try
         {
+            _updates.Dispose();
             _monitor?.Dispose();
             if (_config.RestoreOnExit) _controller?.RestoreAll();
         }

@@ -4,7 +4,7 @@
 
 ## 下载
 
-直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件约 70 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
+直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件约 87 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
 
 首次运行会弹窗让你选择安装目录（默认 `%LOCALAPPDATA%\Programs\MaxDesktop`，装过旧版会默认选旧版所在目录），exe 会被移动过去，配置文件和日志也都放在这个目录。以后下载新版直接双击，选同一个目录即可覆盖升级（需先从托盘退出旧版）；旧版 `%APPDATA%\MaxDesktop` 下的配置会自动迁移，开机自启也会自动指向新位置。
 
@@ -24,13 +24,20 @@
 - 后台软件自己还原/最小化/退出时只清理桌面，不会把你从当前桌面拉走。
 - 工具启动前就已经最大化的窗口不会动它，先还原再最大化一次即可。
 - 资源管理器重启后会自动重连。
-- 右键托盘图标可以暂停/启用、开关开机自启、打开配置文件或日志；退出时会把所有托管窗口放回原桌面。
+- 右键托盘图标可以暂停/启用、开关开机自启、设置自动更新、打开配置文件或日志；退出时会把所有托管窗口放回原桌面。
 
 启动后工作集约 2~3 MB，长时间运行稳定在 10 MB 以内（实测连续运行 2 天约 8 MB）；纯事件监听无轮询，实测 2 天累计 CPU 73 秒（平均约 0.04%）。
 
+## 自动更新
+
+- 在托盘菜单「自动更新」中可选择检查频率：**每小时 / 每天（默认）/ 每周 / 关闭**，也可点「立即检查更新」。
+- 优先从 Gitee 获取新版本，失败自动改用 GitHub；下载后校验程序名和版本号，通过后自动替换并重启，重启后托盘会提示新版本号。
+- 定时检查到新版本时，如果当前还有最大化的临时桌面，会等它们都关闭后再安装，不打断正在用的窗口；点「立即检查更新」则会马上安装重启。
+- 从 v0.4.x 升级到 v0.5.0 需手动安装一次，之后的版本都会自动更新。
+
 ## 安全检测
 
-无加壳、无联网。
+无加壳；只在检查更新时访问 `gitee.com`（失败时 `github.com`）下载 Release，不上传任何数据，可在托盘「自动更新 → 关闭」。
 
 - VirusTotal 检测：0 / 68，[查看报告](https://www.virustotal.com/gui/file/25346ac135822cb8bbedc45c3e2fc149c325af334a202a38527576900e5dc6a2)
 - 已向 Microsoft Security Intelligence 提交样本备案（Submission ID: `ca007058-6f89-4d03-9691-77c5a98cd2d5`）
@@ -51,6 +58,7 @@
 | `ReturnHomeOnMinimize` | 最小化时是否回到主桌面并删掉临时桌面 | `true` |
 | `SettleDelayMs` | 状态稳定延迟（毫秒），避开动画 | `150` |
 | `RestoreOnExit` | 退出时是否还原所有窗口并删掉临时桌面 | `true` |
+| `UpdateInterval` | 自动检查更新频率：`Hour` / `Day` / `Week` / `Off` | `Day` |
 | `DesktopNameFormat` | 桌面命名模板：`{name}` 软件名、`{title}` 标题、`{process}` 进程名 | `{name}` |
 
 ## 已知问题
@@ -80,6 +88,12 @@ dotnet test tests
 
 ```powershell
 MaxDesktop.exe --selftest
+```
+
+验证自动更新源是否可用（分别从 Gitee 和 GitHub 检查并下载到临时目录后删除，退出码 0 表示两个源都正常）：
+
+```powershell
+MaxDesktop.exe --selftest-update
 ```
 
 修改图标见 [tools/make-icon.ps1](tools/make-icon.ps1)，执行后会重新生成 `src/app.ico`：
