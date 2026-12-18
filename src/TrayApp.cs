@@ -12,11 +12,13 @@ internal sealed class TrayApp : ApplicationContext
     private readonly DesktopController? _controller;
     private readonly WinEventMonitor? _monitor;
     private readonly UpdateService _updates;
+    private readonly ExitSignal _exitSignal;
     private AppConfig _config;
 
     public TrayApp(bool updated)
     {
         _config = AppConfig.Load();
+        Log.Verbose = _config.VerboseLog;
 
         _enabledItem = new ToolStripMenuItem("启用", null, (_, _) => ToggleEnabled()) { Checked = _config.Enabled };
         _autoStartItem = new ToolStripMenuItem("开机自启", null, (_, _) => ToggleAutoStart()) { Checked = AutoStart.IsEnabled };
@@ -59,6 +61,8 @@ internal sealed class TrayApp : ApplicationContext
 
         RefreshUpdateMenu();
 
+        _exitSignal = new ExitSignal(() => { Log.Info("收到新版本覆盖安装请求，退出"); ExitThread(); });
+
         _updates = new UpdateService(
             () => _controller?.ManagedCount ?? 0,
             (title, msg, icon) => _icon.ShowBalloonTip(3000, title, msg, icon),
@@ -92,11 +96,17 @@ internal sealed class TrayApp : ApplicationContext
             item.Checked = (UpdateInterval)item.Tag == _config.UpdateInterval;
     }
 
+    private void ApplyConfig(AppConfig config)
+    {
+        _config = config;
+        Log.Verbose = config.VerboseLog;
+        _controller?.UpdateConfig(config);
+        _enabledItem.Checked = config.Enabled;
+    }
+
     private void SetUpdateInterval(UpdateInterval interval)
     {
-        _config = AppConfig.Modify(c => c.UpdateInterval = interval);
-        _controller?.UpdateConfig(_config);
-        _enabledItem.Checked = _config.Enabled;
+        ApplyConfig(AppConfig.Modify(c => c.UpdateInterval = interval));
         RefreshUpdateMenu();
         _updates.Configure(interval);
         UpdateTooltip();
@@ -105,17 +115,13 @@ internal sealed class TrayApp : ApplicationContext
     private void ToggleEnabled()
     {
         if (_controller == null) return;
-        _config = AppConfig.SaveEnabled(!_config.Enabled);
-        _controller.UpdateConfig(_config);
-        _enabledItem.Checked = _config.Enabled;
+        ApplyConfig(AppConfig.SaveEnabled(!_config.Enabled));
         UpdateTooltip();
     }
 
     private void ReloadConfig()
     {
-        _config = AppConfig.Load();
-        _controller?.UpdateConfig(_config);
-        _enabledItem.Checked = _config.Enabled;
+        ApplyConfig(AppConfig.Load());
         RefreshUpdateMenu();
         _updates.Configure(_config.UpdateInterval);
         UpdateTooltip();
@@ -142,6 +148,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         try
         {
+            _exitSignal.Dispose();
             _updates.Dispose();
             _monitor?.Dispose();
             if (_config.RestoreOnExit) _controller?.RestoreAll();

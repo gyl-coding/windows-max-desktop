@@ -40,6 +40,8 @@ git push gitee --tags
    dotnet test tests             # 全部通过
    ```
 5. **同步文档**：行为或配置有变化时同步更新 `README.md`。
+6. **日志规范**：日常流程信息统一用 `Log.Info`（默认不写盘，仅 `VerboseLog=true` 时记录，供排查使用）；任何异常、回退或失败必须用 `Log.Warn` / `Log.Error`。
+7. **本地自检注意**：编译出的 `MaxDesktop.exe` 只允许带 `--selftest` 或 `--selftest-update` 参数运行，禁止直接运行（直接运行会自动覆盖已安装的目录并退出正在运行的实例）。
 
 ## 发布规范
 

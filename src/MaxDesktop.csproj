@@ -11,7 +11,7 @@
     <RootNamespace>MaxDesktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <Product>MaxDesktop</Product>
     <Description>鏈€澶у寲绐楀彛鏃惰嚜鍔ㄧЩ鍔ㄥ埌鐙珛铏氭嫙妗岄潰</Description>
     <PlatformTarget>AnyCPU</PlatformTarget>

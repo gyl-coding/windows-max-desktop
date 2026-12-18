@@ -14,6 +14,8 @@ public class AppConfigTests
         Assert.Equal(FilterMode.Blacklist, c.Mode);
         Assert.Equal(150, c.SettleDelayMs);
         Assert.Equal(UpdateInterval.Day, c.UpdateInterval);
+        Assert.False(c.VerboseLog);
+        Assert.Equal("", c.InstallDir);
         Assert.Equal("{name}", c.DesktopNameFormat);
         Assert.False(c.IsProcessAllowed("Taskmgr"));
         Assert.True(c.IsProcessAllowed("chrome"));
@@ -65,6 +67,8 @@ public class AppConfigTests
         Assert.Equal(FilterMode.Blacklist, c.Mode);
         Assert.Equal(150, c.SettleDelayMs);
         Assert.Equal(UpdateInterval.Day, c.UpdateInterval);
+        Assert.False(c.VerboseLog);
+        Assert.Equal("", c.InstallDir);
         Assert.Equal("{name}", c.DesktopNameFormat);
     }
 
@@ -125,7 +129,8 @@ public class AppConfigTests
             {
                 Enabled = false, Mode = FilterMode.Whitelist, IncludedProcesses = ["a", "b"],
                 ExcludedProcesses = ["x"], HandleWindowsOpenedMaximized = false, SettleDelayMs = 42,
-                RestoreOnExit = false, UpdateInterval = UpdateInterval.Week, DesktopNameFormat = "{title}",
+                RestoreOnExit = false, UpdateInterval = UpdateInterval.Week,
+                VerboseLog = true, InstallDir = @"D:\X", DesktopNameFormat = "{title}",
             };
             c.Save(path);
             var r = AppConfig.Load(path);
@@ -138,6 +143,8 @@ public class AppConfigTests
             Assert.Equal(42, r.SettleDelayMs);
             Assert.False(r.RestoreOnExit);
             Assert.Equal(UpdateInterval.Week, r.UpdateInterval);
+            Assert.True(r.VerboseLog);
+            Assert.Equal(@"D:\X", r.InstallDir);
             Assert.Equal("{title}", r.DesktopNameFormat);
         }
         finally
@@ -200,6 +207,29 @@ public class AppConfigTests
             Assert.Equal(42, returned.SettleDelayMs);
             Assert.Equal(UpdateInterval.Hour, reloaded.UpdateInterval);
             Assert.Equal(42, reloaded.SettleDelayMs);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void ReadInstallDir_HasNoSideEffects_AndReadsRecordedPath()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "MaxDesktop.Tests", Guid.NewGuid().ToString("N"));
+        var missing = Path.Combine(dir, "config.ini");
+        try
+        {
+            Assert.Null(AppConfig.ReadInstallDir(missing));
+            Assert.False(File.Exists(missing));
+
+            Directory.CreateDirectory(dir);
+            new AppConfig { InstallDir = "" }.Save(missing);
+            Assert.Null(AppConfig.ReadInstallDir(missing));
+
+            new AppConfig { InstallDir = @"D:\X" }.Save(missing);
+            Assert.Equal(@"D:\X", AppConfig.ReadInstallDir(missing));
         }
         finally
         {

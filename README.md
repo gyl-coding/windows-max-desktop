@@ -6,7 +6,7 @@
 
 直接到 [GitHub Releases](https://github.com/gyl-coding/windows-max-desktop/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/gyl_coding/windows-max-desktop/releases) 下载 `MaxDesktop.exe` 双击运行就行，单文件约 87 KB，依赖系统自带的 .NET Framework 4.8，不需要装额外运行环境。
 
-首次运行会弹窗让你选择安装目录（默认 `%LOCALAPPDATA%\Programs\MaxDesktop`，装过旧版会默认选旧版所在目录），exe 会被移动过去，配置文件和日志也都放在这个目录。以后下载新版直接双击，选同一个目录即可覆盖升级（需先从托盘退出旧版）；旧版 `%APPDATA%\MaxDesktop` 下的配置会自动迁移，开机自启也会自动指向新位置。
+首次运行会弹窗让你选择安装目录（默认 `%LOCALAPPDATA%\Programs\MaxDesktop`，装过旧版会默认选旧版所在目录），exe 会被移动过去，配置文件、日志也都放在这个目录，同时把目录记入配置文件的 `InstallDir`。以后更新可以直接等自动更新，也可以下载新版直接运行——新版会自动关闭正在运行的旧版本并覆盖安装到原目录，不再弹窗（若安装目录里已是更新的版本则不会降级）。从 v0.5.0 升级到 v0.6.0 建议直接在托盘点「自动更新 → 立即检查更新」（v0.5.0 尚不支持被新版自动关闭）。旧版 `%APPDATA%\MaxDesktop` 下的配置会自动迁移，开机自启也会自动指向新位置。
 
 支持 Windows 11 23H2 (22631.3085+) / 24H2 / 25H2 及更新版本（已在 26H2 build 26300 上实测通过）。
 
@@ -46,7 +46,7 @@
 
 ## 配置
 
-首次运行会在安装目录（exe 所在目录）生成默认配置 `config.ini`，改完后在托盘菜单点「重新加载配置」生效。日志在同目录的 `log.txt`。
+首次运行会在安装目录（exe 所在目录）生成默认配置 `config.ini`，改完后在托盘菜单点「重新加载配置」生效。日志在同目录的 `log.txt`，默认只记录警告和错误。
 
 | 配置项 | 说明 | 默认值 |
 |---|---|---|
@@ -59,6 +59,8 @@
 | `SettleDelayMs` | 状态稳定延迟（毫秒），避开动画 | `150` |
 | `RestoreOnExit` | 退出时是否还原所有窗口并删掉临时桌面 | `true` |
 | `UpdateInterval` | 自动检查更新频率：`Hour` / `Day` / `Week` / `Off` | `Day` |
+| `VerboseLog` | 是否记录日常操作日志（最大化/还原等），排查问题时打开 | `false` |
+| `InstallDir` | 安装目录（自动记录，更新时覆盖到此目录） | 安装时写入 |
 | `DesktopNameFormat` | 桌面命名模板：`{name}` 软件名、`{title}` 标题、`{process}` 进程名 | `{name}` |
 
 ## 已知问题

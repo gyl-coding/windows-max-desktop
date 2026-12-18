@@ -50,6 +50,8 @@ internal sealed class AppConfig
     public int SettleDelayMs { get; set; } = 150;
     public bool RestoreOnExit { get; set; } = true;
     public UpdateInterval UpdateInterval { get; set; } = UpdateInterval.Day;
+    public bool VerboseLog { get; set; }
+    public string InstallDir { get; set; } = "";
     public string DesktopNameFormat { get; set; } = "{name}";
 
     public static AppConfig Load() => Load(FilePath);
@@ -68,6 +70,18 @@ internal sealed class AppConfig
     public static AppConfig SaveEnabled(bool enabled) => SaveEnabled(FilePath, enabled);
 
     internal static AppConfig SaveEnabled(string path, bool enabled) => Modify(path, c => c.Enabled = enabled);
+
+    /// <summary>读取配置文件里的 InstallDir；文件不存在或未记录返回 null，不会创建文件。</summary>
+    internal static string? ReadInstallDir(string path)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var d = Parse(File.ReadAllLines(path, Encoding.UTF8)).InstallDir;
+            return string.IsNullOrWhiteSpace(d) ? null : d;
+        }
+        catch { return null; }
+    }
 
     internal static AppConfig Load(string path)
     {
@@ -121,6 +135,8 @@ internal sealed class AppConfig
                 if (Enum.TryParse<UpdateInterval>(value, true, out var ui) && Enum.IsDefined(typeof(UpdateInterval), ui))
                     UpdateInterval = ui;
                 break;
+            case "verboselog": VerboseLog = ParseBool(value, VerboseLog); break;
+            case "installdir": InstallDir = value; break;
             case "desktopnameformat": if (value.Length > 0) DesktopNameFormat = value; break;
         }
     }
@@ -166,6 +182,12 @@ internal sealed class AppConfig
             
             ; 自动检查更新频率：Hour=每小时 Day=每天 Week=每周 Off=关闭（优先从 Gitee 获取，失败再从 GitHub）
             UpdateInterval={UpdateInterval}
+            
+            ; 是否记录日常操作日志（最大化/还原/检查更新等），排查问题时再打开；警告和错误始终记录
+            VerboseLog={B(VerboseLog)}
+            
+            ; 安装目录（安装或更新时自动记录，以后运行新版本会自动安装到这里）
+            InstallDir={InstallDir}
             
             ; 桌面名称格式：{"{name}"}=软件名称 {"{title}"}=窗口标题 {"{process}"}=进程名
             DesktopNameFormat={DesktopNameFormat}
