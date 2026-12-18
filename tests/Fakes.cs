@@ -14,6 +14,7 @@ internal sealed class FakeDesktops : IVirtualDesktops
     public readonly List<string> Calls = new();
     public Guid Current;
     public bool FailMove;
+    public Action? OnCreate;
 
     public FakeDesktops()
     {
@@ -42,6 +43,7 @@ internal sealed class FakeDesktops : IVirtualDesktops
 
     public Guid CreateDesktop(string name)
     {
+        OnCreate?.Invoke();
         Calls.Add("Create:" + name);
         return Add(name);
     }

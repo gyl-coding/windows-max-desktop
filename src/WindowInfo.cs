@@ -12,6 +12,7 @@ internal static class WindowInfo
     };
 
     private static readonly uint OwnPid = Native.GetCurrentProcessId();
+    private static readonly BoundedCache<string, string> Descriptions = new(64, StringComparer.OrdinalIgnoreCase);
 
     public static uint GetPid(IntPtr hwnd)
     {
@@ -61,16 +62,18 @@ internal static class WindowInfo
             name = process;
             if (path != null)
             {
-                try
-                {
-                    var desc = FileVersionInfo.GetVersionInfo(path).FileDescription;
-                    if (!string.IsNullOrWhiteSpace(desc)) name = desc.Trim();
-                }
-                catch { /* 忽略 */ }
+                var desc = Descriptions.GetOrAdd(path, ReadDescription);
+                if (desc.Length > 0) name = desc;
             }
         }
 
         return FormatName(format, name, title, process);
+    }
+
+    private static string ReadDescription(string path)
+    {
+        try { return FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() ?? ""; }
+        catch { return ""; }
     }
 
     internal const int MaxNameLength = 40;
@@ -80,6 +83,22 @@ internal static class WindowInfo
         var result = format.Replace("{name}", name).Replace("{title}", title).Replace("{process}", process).Trim();
         if (result.Length == 0) result = process;
         return result.Length > MaxNameLength ? result.Substring(0, MaxNameLength) : result;
+    }
+}
+
+/// <summary>容量有限的简单缓存：满了直接清空，避免无限增长。仅 UI 线程使用。</summary>
+internal sealed class BoundedCache<TKey, TValue>(int capacity, IEqualityComparer<TKey>? comparer = null)
+{
+    private readonly Dictionary<TKey, TValue> _map = new(comparer);
+    public int Count => _map.Count;
+
+    public TValue GetOrAdd(TKey key, Func<TKey, TValue> factory)
+    {
+        if (_map.TryGetValue(key, out var v)) return v;
+        v = factory(key);
+        if (_map.Count >= capacity) _map.Clear();
+        _map[key] = v;
+        return v;
     }
 }
 

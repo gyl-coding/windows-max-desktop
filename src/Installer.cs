@@ -10,7 +10,6 @@ namespace MaxDesktop;
 internal static class Installer
 {
     public const string CleanupArg = "--cleanup";
-    public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string AppName = "MaxDesktop";
     private const string AppKey = @"Software\MaxDesktop";
     private const string ExeName = "MaxDesktop.exe";
@@ -31,7 +30,7 @@ internal static class Installer
         var installed = ReadInstallDir();
         if (installed != null && SamePath(installed, dir)) return true;
 
-        var defaultDir = ChooseDefaultDir(installed, ParseRunValue(ReadRunValue()),
+        var defaultDir = ChooseDefaultDir(installed, ParseRunValue(AutoStart.Read()),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppName));
 
         while (true)
@@ -93,8 +92,7 @@ internal static class Installer
     {
         MigrateConfig(dir, AppConfig.LegacyDir, AppConfig.Dir);
         using (var key = Registry.CurrentUser.CreateSubKey(AppKey)) key.SetValue("InstallDir", dir);
-        using var run = Registry.CurrentUser.OpenSubKey(RunKey, true);
-        if (run?.GetValue(AppName) != null) run.SetValue(AppName, $"\"{exePath}\"");
+        AutoStart.Retarget(exePath);
     }
 
     /// <summary>目标目录还没有配置时，从旧位置复制一份（优先当前 exe 目录，其次旧版 %APPDATA%）。</summary>
@@ -132,12 +130,6 @@ internal static class Installer
     {
         using var key = Registry.CurrentUser.OpenSubKey(AppKey);
         return key?.GetValue("InstallDir") as string;
-    }
-
-    private static string? ReadRunValue()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue(AppName) as string;
     }
 
     /// <summary>默认安装目录：已记录的安装目录 → 旧版开机自启所在目录 → %LOCALAPPDATA%\Programs\MaxDesktop。</summary>

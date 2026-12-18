@@ -1,13 +1,9 @@
 using System.Diagnostics;
-using Microsoft.Win32;
 
 namespace MaxDesktop;
 
 internal sealed class TrayApp : ApplicationContext
 {
-    private const string RunKey = Installer.RunKey;
-    private const string AppName = Installer.AppName;
-
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _enabledItem;
     private readonly ToolStripMenuItem _autoStartItem;
@@ -21,7 +17,7 @@ internal sealed class TrayApp : ApplicationContext
         _config = AppConfig.Load();
 
         _enabledItem = new ToolStripMenuItem("启用", null, (_, _) => ToggleEnabled()) { Checked = _config.Enabled };
-        _autoStartItem = new ToolStripMenuItem("开机自启", null, (_, _) => ToggleAutoStart()) { Checked = IsAutoStart() };
+        _autoStartItem = new ToolStripMenuItem("开机自启", null, (_, _) => ToggleAutoStart()) { Checked = AutoStart.IsEnabled };
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(_enabledItem);
@@ -63,8 +59,8 @@ internal sealed class TrayApp : ApplicationContext
     private void ToggleEnabled()
     {
         if (_controller == null) return;
-        _config.Enabled = !_config.Enabled;
-        _config.Save();
+        _config = AppConfig.SaveEnabled(!_config.Enabled);
+        _controller.UpdateConfig(_config);
         _enabledItem.Checked = _config.Enabled;
         UpdateTooltip();
     }
@@ -81,18 +77,11 @@ internal sealed class TrayApp : ApplicationContext
     private void UpdateTooltip() =>
         _icon.Text = $"MaxDesktop - {(_config.Enabled ? "已启用" : "已暂停")} ({_vd.Variant})";
 
-    private static bool IsAutoStart()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue(AppName) != null;
-    }
-
     private void ToggleAutoStart()
     {
-        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (IsAutoStart()) key.DeleteValue(AppName, false);
-        else key.SetValue(AppName, $"\"{Application.ExecutablePath}\"");
-        _autoStartItem.Checked = IsAutoStart();
+        if (AutoStart.IsEnabled) AutoStart.Disable();
+        else AutoStart.Enable(Application.ExecutablePath);
+        _autoStartItem.Checked = AutoStart.IsEnabled;
     }
 
     private static void OpenFile(string path)

@@ -9,12 +9,13 @@ namespace MaxDesktop;
 internal sealed class DesktopController
 {
     /// <param name="HomeId">「主桌面」：最近的非托管祖先桌面，取消最大化时回到这里。</param>
-    private sealed class Managed(IntPtr hwnd, Guid desktopId, Guid homeId, string name)
+    private sealed class Managed(IntPtr hwnd, Guid desktopId, Guid homeId, string name, string process)
     {
         public readonly IntPtr Hwnd = hwnd;
         public readonly Guid DesktopId = desktopId;
         public readonly Guid HomeId = homeId;
         public readonly string Name = name;
+        public readonly string Process = process;
     }
 
     private enum PendingKind : byte { Check, Closed }
@@ -30,7 +31,7 @@ internal sealed class DesktopController
     /// <summary>已经是最大化、但不需要处理的窗口（启动前就最大化、被过滤等），直到它被还原。</summary>
     private readonly HashSet<IntPtr> _ignoredMaximized = new();
     private readonly Dictionary<IntPtr, (PendingKind Kind, long Tick)> _pending = new();
-    private readonly List<(IntPtr Hwnd, PendingKind Kind)> _ready = new();
+    private readonly List<(IntPtr Hwnd, PendingKind Kind, long Tick)> _ready = new();
 
     /// <summary>桌面访问记录，末尾为最近访问。仅在存在托管桌面时跟踪。</summary>
     private readonly List<Guid> _history = new();
@@ -49,6 +50,18 @@ internal sealed class DesktopController
 
     public int ManagedCount => _managed.Count;
     public bool HasPending => _pending.Count > 0 || _syncPending;
+    public bool IsProcessing => _busy;
+    /// <summary>下一个待处理事件到期时间（与 now 同一时钟，毫秒）；没有待处理事件返回 null。</summary>
+    public long? NextDue
+    {
+        get
+        {
+            long min = long.MaxValue;
+            if (_syncPending) min = _syncTick;
+            foreach (var v in _pending.Values) if (v.Tick < min) min = v.Tick;
+            return min == long.MaxValue ? null : min + _config.SettleDelayMs;
+        }
+    }
     internal IReadOnlyList<Guid> History => _history;
 
     public void UpdateConfig(AppConfig config) => _config = config;
@@ -119,20 +132,33 @@ internal sealed class DesktopController
             if (_pending.Count == 0) return;
 
             foreach (var kv in _pending)
-                if (now - kv.Value.Tick >= delay) _ready.Add((kv.Key, kv.Value.Kind));
-
-            for (int i = 0; i < _ready.Count; i++)
             {
-                var (hwnd, kind) = _ready[i];
-                _pending.Remove(hwnd);
-                try
+                if (now - kv.Value.Tick < delay) continue;
+                var kind = kv.Value.Kind;
+                // 隐藏后在稳定期内又显示（切换主题、界面重建等）不算关闭
+                if (kind == PendingKind.Closed && _win.IsWindow(kv.Key) && _win.IsVisible(kv.Key)) kind = PendingKind.Check;
+                _ready.Add((kv.Key, kind, kv.Value.Tick));
+            }
+
+            // 先处理 Check 再处理 Closed：软件用新窗口替换旧窗口时，新窗口能先接管旧桌面，避免多一次切换
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var want = pass == 0 ? PendingKind.Check : PendingKind.Closed;
+                for (int i = 0; i < _ready.Count; i++)
                 {
-                    if (kind == PendingKind.Closed) HandleClosed(hwnd);
-                    else HandleCheck(hwnd);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"处理窗口 0x{hwnd.ToInt64():X} 失败", ex);
+                    var (hwnd, kind, tick) = _ready[i];
+                    if (kind != want) continue;
+                    // COM 调用期间会泵消息，可能又来了新事件：只移除本轮收集的那一条，新事件留到下一轮
+                    if (_pending.TryGetValue(hwnd, out var cur) && cur.Tick == tick) _pending.Remove(hwnd);
+                    try
+                    {
+                        if (kind == PendingKind.Closed) HandleClosed(hwnd);
+                        else HandleCheck(hwnd);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error($"处理窗口 0x{hwnd.ToInt64():X} 失败", ex);
+                    }
                 }
             }
         }
@@ -191,21 +217,38 @@ internal sealed class DesktopController
 
         if (_ignoredMaximized.Contains(hwnd)) return;
 
-        if (!_config.Enabled || !_win.IsAppWindow(hwnd) || !_config.IsProcessAllowed(_win.GetProcessName(hwnd)))
+        if (!_config.Enabled || !_win.IsAppWindow(hwnd))
         {
             _ignoredMaximized.Add(hwnd);
             return;
         }
 
-        MoveToNewDesktop(hwnd);
+        var process = _win.GetProcessName(hwnd);
+        if (!_config.IsProcessAllowed(process))
+        {
+            _ignoredMaximized.Add(hwnd);
+            return;
+        }
+
+        MoveToNewDesktop(hwnd, process);
     }
 
-    private void MoveToNewDesktop(IntPtr hwnd)
+    private void MoveToNewDesktop(IntPtr hwnd, string process)
     {
         var current = _vd.GetCurrentDesktopId();
         var origin = _vd.GetWindowDesktopId(hwnd) ?? current;
-        // 在托管桌面上再最大化另一个窗口时，主桌面沿用该托管桌面的主桌面，而不是这个临时桌面
-        var home = _byDesktop.TryGetValue(origin, out var parent) ? parent.HomeId : origin;
+        Guid home = origin;
+        if (_byDesktop.TryGetValue(origin, out var parent))
+        {
+            // 同一软件用新窗口替换了旧窗口（旧窗口已关闭/隐藏）：新窗口直接接管这个桌面，不新建、不切换
+            if (IsGone(parent.Hwnd) && string.Equals(parent.Process, process, StringComparison.OrdinalIgnoreCase))
+            {
+                Adopt(parent, hwnd);
+                return;
+            }
+            // 在托管桌面上再最大化另一个窗口时，主桌面沿用该托管桌面的主桌面
+            home = parent.HomeId;
+        }
         var name = _win.BuildDesktopName(hwnd, _config.DesktopNameFormat);
 
         var desktop = _vd.CreateDesktop(name);
@@ -221,7 +264,7 @@ internal sealed class DesktopController
             return;
         }
 
-        var m = new Managed(hwnd, desktop, home, name);
+        var m = new Managed(hwnd, desktop, home, name, process);
         _managed[hwnd] = m;
         _byDesktop[desktop] = m;
 
@@ -230,6 +273,31 @@ internal sealed class DesktopController
         Visit(desktop);
         _win.ForceForeground(hwnd);
         Log.Info($"最大化：「{name}」→ 新桌面 {desktop}");
+    }
+
+    private bool IsGone(IntPtr hwnd) => !_win.IsWindow(hwnd) || !_win.IsVisible(hwnd);
+
+    private void Adopt(Managed old, IntPtr hwnd)
+    {
+        var m = new Managed(hwnd, old.DesktopId, old.HomeId, old.Name, old.Process);
+        _managed.Remove(old.Hwnd);
+        _managed[hwnd] = m;
+        _byDesktop[m.DesktopId] = m;
+        Log.Info($"接管：「{m.Name}」换了新窗口，沿用桌面 {m.DesktopId}");
+    }
+
+    /// <summary>删除临时桌面；正在看它时先切走（toPrevious 回上一个访问的桌面，否则回主桌面）。返回切换到的桌面，未切换返回 null。</summary>
+    private Guid? RemoveTempDesktop(Managed m, Guid home, bool toPrevious)
+    {
+        Guid? target = null;
+        if (_vd.GetCurrentDesktopId() == m.DesktopId)
+        {
+            target = toPrevious ? PreviousDesktop() ?? home : home;
+            _vd.SwitchTo(target.Value);
+            Visit(target.Value);
+        }
+        _vd.RemoveDesktop(m.DesktopId, home);
+        return target;
     }
 
     /// <summary>取消最大化 / 最小化：窗口回到主桌面，删除临时桌面。</summary>
@@ -248,14 +316,8 @@ internal sealed class DesktopController
         }
 
         // 只有正在看这个桌面时才跟着切换，后台还原不打断用户
-        bool viewing = _vd.GetCurrentDesktopId() == m.DesktopId;
-        if (viewing) _vd.SwitchTo(home);
-        _vd.RemoveDesktop(m.DesktopId, home);
-        if (viewing)
-        {
-            Visit(home);
-            if (focus) _win.ForceForeground(m.Hwnd);
-        }
+        bool switched = RemoveTempDesktop(m, home, false) != null;
+        if (switched && focus) _win.ForceForeground(m.Hwnd);
         Log.Info($"{(focus ? "还原" : "最小化")}：「{m.Name}」→ 回到主桌面 {home}，已删除桌面 {m.DesktopId}");
     }
 
@@ -264,17 +326,8 @@ internal sealed class DesktopController
     {
         if (!_managed.TryGetValue(hwnd, out var m)) return;
         Forget(m);
-        var home = ResolveHome(m);
-
-        if (_vd.GetCurrentDesktopId() == m.DesktopId)
-        {
-            var target = PreviousDesktop() ?? home;
-            _vd.SwitchTo(target);
-            Visit(target);
-            Log.Info($"关闭/隐藏：「{m.Name}」→ 回到上一个桌面 {target}");
-        }
-        _vd.RemoveDesktop(m.DesktopId, home);
-        Log.Info($"关闭/隐藏：「{m.Name}」，已删除桌面 {m.DesktopId}");
+        var target = RemoveTempDesktop(m, ResolveHome(m), true);
+        Log.Info($"关闭/隐藏：「{m.Name}」{(target is { } t ? $" → 回到上一个桌面 {t}" : "")}，已删除桌面 {m.DesktopId}");
     }
 
     /// <summary>把所有托管窗口移回主桌面并删除自动创建的桌面。</summary>
@@ -287,8 +340,7 @@ internal sealed class DesktopController
                 Forget(m);
                 var home = ResolveHome(m);
                 if (_win.IsWindow(m.Hwnd)) _vd.MoveWindowToDesktop(m.Hwnd, home);
-                if (_vd.GetCurrentDesktopId() == m.DesktopId) _vd.SwitchTo(home);
-                _vd.RemoveDesktop(m.DesktopId, home);
+                RemoveTempDesktop(m, home, false);
             }
             catch (Exception ex)
             {

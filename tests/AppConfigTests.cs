@@ -147,6 +147,28 @@ public class AppConfigTests
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void SaveEnabled_PreservesOtherOnDiskEdits()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "MaxDesktop.Tests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "config.ini");
+        try
+        {
+            new AppConfig { SettleDelayMs = 42, Enabled = true }.Save(path);
+            var returned = AppConfig.SaveEnabled(path, false);
+            var reloaded = AppConfig.Load(path);
+
+            Assert.False(returned.Enabled);
+            Assert.Equal(42, returned.SettleDelayMs);
+            Assert.False(reloaded.Enabled);
+            Assert.Equal(42, reloaded.SettleDelayMs);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
 }
 
 public class WindowInfoTests
@@ -172,5 +194,32 @@ public class WindowInfoTests
     {
         var r = WindowInfo.FormatName("{title}", "x", new string('a', 100), "p");
         Assert.Equal(WindowInfo.MaxNameLength, r.Length);
+    }
+
+    [Fact]
+    public void BoundedCache_CachesPerKeyCaseInsensitive()
+    {
+        var cache = new BoundedCache<string, string>(4, StringComparer.OrdinalIgnoreCase);
+        int calls = 0;
+        string Factory(string k) { calls++; return "v:" + k; }
+
+        Assert.Equal("v:C:\\App.exe", cache.GetOrAdd(@"C:\App.exe", Factory));
+        Assert.Equal("v:C:\\App.exe", cache.GetOrAdd(@"c:\app.exe", Factory));
+        Assert.Equal(1, calls);
+        Assert.Equal(1, cache.Count);
+    }
+
+    [Fact]
+    public void BoundedCache_ClearsWhenCapacityReached()
+    {
+        var cache = new BoundedCache<string, int>(2, StringComparer.OrdinalIgnoreCase);
+        int calls = 0;
+        int Factory(string _) => ++calls;
+
+        Assert.Equal(1, cache.GetOrAdd("a", Factory));
+        Assert.Equal(2, cache.GetOrAdd("b", Factory));
+        Assert.Equal(3, cache.GetOrAdd("c", Factory));
+        Assert.Equal(1, cache.Count);
+        Assert.Equal(4, cache.GetOrAdd("a", Factory));
     }
 }

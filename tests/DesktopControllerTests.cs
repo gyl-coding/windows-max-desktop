@@ -669,6 +669,169 @@ public class DesktopControllerTests
         Assert.Equal(1, reentrant.Creates);
     }
 
+    // ---------- 隐藏后立即显示 / 新窗口接管 / 精确到点 ----------
+
+    [Fact]
+    public void HideThenShowWithinSettle_KeepsDesktopAndManagement()
+    {
+        var t = new Harness();
+        var c = t.OpenMaximized("C");
+
+        t.Win[c].Visible = false;
+        t.Event(Native.EVENT_OBJECT_HIDE, c);
+        t.Win[c].Visible = true;
+        t.Event(Native.EVENT_OBJECT_SHOW, c);
+        t.Settle();
+
+        Assert.NotNull(t.Vd.Find("C"));
+        Assert.Equal(1, t.C.ManagedCount);
+        Assert.Equal("C", t.CurrentName);
+    }
+
+    [Fact]
+    public void AppReplacesWindow_NewWindowAdoptsDesktop_WithoutSwitch()
+    {
+        var t = new Harness();
+        var w1 = t.OpenMaximized("Codex");
+        var desk = t.Vd.DesktopOf(w1);
+        int switches = t.Vd.Calls.Count(s => s.StartsWith("Switch:"));
+        int creates = t.Vd.Calls.Count(s => s.StartsWith("Create:"));
+
+        t.Win[w1].Visible = false;
+        t.Event(Native.EVENT_OBJECT_HIDE, w1);
+        var w2 = t.Open("Codex");
+        t.Win[w2].Zoomed = true;
+        t.Event(Native.EVENT_OBJECT_SHOW, w2);
+        t.Settle();
+
+        Assert.Equal(desk, t.Vd.DesktopOf(w2));
+        Assert.True(t.Vd.DesktopExists(desk));
+        Assert.Equal("Codex", t.CurrentName);
+        Assert.Equal(2, t.Vd.Desktops.Count);
+        Assert.Equal(switches, t.Vd.Calls.Count(s => s.StartsWith("Switch:")));
+        Assert.Equal(creates, t.Vd.Calls.Count(s => s.StartsWith("Create:")));
+        Assert.Equal(1, t.C.ManagedCount);
+
+        t.Unmaximize(w2);
+        Assert.Equal("Default", t.CurrentName);
+        Assert.Null(t.Vd.Find("Codex"));
+        Assert.Single(t.Vd.Desktops);
+    }
+
+    [Fact]
+    public void AppReplacesWindow_ShowBeforeHide_AlsoAdopts()
+    {
+        var t = new Harness();
+        var w1 = t.OpenMaximized("Codex");
+        var desk = t.Vd.DesktopOf(w1);
+        int switches = t.Vd.Calls.Count(s => s.StartsWith("Switch:"));
+        int creates = t.Vd.Calls.Count(s => s.StartsWith("Create:"));
+
+        var w2 = t.Open("Codex");
+        t.Win[w2].Zoomed = true;
+        t.Event(Native.EVENT_OBJECT_SHOW, w2);
+        t.Win[w1].Visible = false;
+        t.Event(Native.EVENT_OBJECT_HIDE, w1);
+        t.Settle();
+
+        Assert.Equal(desk, t.Vd.DesktopOf(w2));
+        Assert.True(t.Vd.DesktopExists(desk));
+        Assert.Equal("Codex", t.CurrentName);
+        Assert.Equal(2, t.Vd.Desktops.Count);
+        Assert.Equal(switches, t.Vd.Calls.Count(s => s.StartsWith("Switch:")));
+        Assert.Equal(creates, t.Vd.Calls.Count(s => s.StartsWith("Create:")));
+        Assert.Equal(1, t.C.ManagedCount);
+    }
+
+    [Fact]
+    public void DifferentAppOnOrphanedDesktop_GetsOwnDesktop()
+    {
+        var t = new Harness();
+        var w1 = t.OpenMaximized("Codex");
+        t.Win[w1].Visible = false;
+        t.Event(Native.EVENT_OBJECT_HIDE, w1);
+
+        var w2 = t.Open("Notepad");
+        t.Win[w2].Zoomed = true;
+        t.Event(Native.EVENT_OBJECT_SHOW, w2);
+        t.Settle();
+
+        Assert.NotNull(t.Vd.Find("Notepad"));
+        Assert.Null(t.Vd.Find("Codex"));
+        Assert.Equal("Notepad", t.CurrentName);
+    }
+
+    [Fact]
+    public void SameAppSecondWindow_OwnerStillVisible_GetsOwnDesktop()
+    {
+        var t = new Harness();
+        t.OpenMaximized("Codex");
+
+        var w2 = t.Open("Codex");
+        t.Win[w2].Zoomed = true;
+        t.Event(Native.EVENT_OBJECT_LOCATIONCHANGE, w2);
+        t.Settle();
+
+        Assert.Equal(3, t.Vd.Desktops.Count);
+        Assert.Equal(2, t.C.ManagedCount);
+    }
+
+    [Fact]
+    public void HideArrivingWhileProcessingOtherWindow_IsNotLost()
+    {
+        var t = new Harness();
+        var b = t.OpenMaximized("B");
+        var a = t.Open("A");
+        t.Win[a].Zoomed = true;
+        t.Event(Native.EVENT_OBJECT_LOCATIONCHANGE, a);
+        t.Event(Native.EVENT_OBJECT_LOCATIONCHANGE, b);
+
+        t.Vd.OnCreate = () =>
+        {
+            t.Win[b].Visible = false;
+            t.C.OnWinEvent(Native.EVENT_OBJECT_HIDE, b, t.Now);
+        };
+
+        t.Now += t.Config.SettleDelayMs;
+        t.C.ProcessPending(t.Now);
+        t.Vd.OnCreate = null;
+
+        Assert.True(t.C.HasPending);
+        t.Settle();
+        Assert.Null(t.Vd.Find("B"));
+    }
+
+    [Fact]
+    public void NextDue_TracksEarliestPendingEvent()
+    {
+        var t = new Harness();
+        int delay = t.Config.SettleDelayMs;
+        Assert.Null(t.C.NextDue);
+
+        var x = t.Open("X");
+        var y = t.Open("Y");
+        t.Win[x].Zoomed = true;
+        t.Win[y].Zoomed = true;
+
+        long t0 = t.Now;
+        t.C.OnWinEvent(Native.EVENT_OBJECT_LOCATIONCHANGE, x, t0);
+        Assert.Equal(t0 + delay, t.C.NextDue);
+
+        t.C.OnWinEvent(Native.EVENT_OBJECT_LOCATIONCHANGE, y, t0 + 30);
+        Assert.Equal(t0 + delay, t.C.NextDue);
+
+        t.C.OnWinEvent(Native.EVENT_OBJECT_LOCATIONCHANGE, x, t0 + 50);
+        Assert.Equal(t0 + 30 + delay, t.C.NextDue);
+
+        t.Now = t0 + 50 + delay;
+        t.C.ProcessPending(t.Now);
+        Assert.Null(t.C.NextDue);
+
+        // 有托管窗口时，FOREGROUND 事件也纳入 NextDue
+        t.C.OnWinEvent(Native.EVENT_SYSTEM_FOREGROUND, x, t.Now);
+        Assert.Equal(t.Now + delay, t.C.NextDue);
+    }
+
     private sealed class ReentrantDesktops(Harness t) : IVirtualDesktops
     {
         public DesktopController? Controller;

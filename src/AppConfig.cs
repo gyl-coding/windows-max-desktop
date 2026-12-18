@@ -53,6 +53,17 @@ internal sealed class AppConfig
 
     public static AppConfig Load() => Load(FilePath);
 
+    /// <summary>以磁盘上的配置为准只修改 Enabled 并保存，避免覆盖用户手动改过但还没重新加载的内容。</summary>
+    public static AppConfig SaveEnabled(bool enabled) => SaveEnabled(FilePath, enabled);
+
+    internal static AppConfig SaveEnabled(string path, bool enabled)
+    {
+        var c = Load(path);
+        c.Enabled = enabled;
+        c.Save(path);
+        return c;
+    }
+
     internal static AppConfig Load(string path)
     {
         if (!File.Exists(path))

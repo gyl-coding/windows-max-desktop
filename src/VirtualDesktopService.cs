@@ -116,15 +116,8 @@ internal sealed class VirtualDesktopService : IVirtualDesktops
     {
         return Call(() =>
         {
-            var array = _internal!.GetDesktops();
-            array.GetCount(out int count);
-            var ids = new List<Guid>(count);
-            var iid = typeof(IVirtualDesktop).GUID;
-            for (int i = 0; i < count; i++)
-            {
-                array.GetAt(i, ref iid, out var obj);
-                ids.Add(((IVirtualDesktop)obj).GetId());
-            }
+            var ids = new List<Guid>();
+            foreach (var d in EnumerateDesktops()) ids.Add(d.GetId());
             return (IReadOnlyList<Guid>)ids;
         });
     }
@@ -162,7 +155,7 @@ internal sealed class VirtualDesktopService : IVirtualDesktops
         catch (ArgumentException) { return null; }
     }
 
-    private IVirtualDesktop? GetFirstDesktopExcept(Guid exclude)
+    private IEnumerable<IVirtualDesktop> EnumerateDesktops()
     {
         var array = _internal!.GetDesktops();
         array.GetCount(out int count);
@@ -170,9 +163,14 @@ internal sealed class VirtualDesktopService : IVirtualDesktops
         for (int i = 0; i < count; i++)
         {
             array.GetAt(i, ref iid, out var obj);
-            var d = (IVirtualDesktop)obj;
-            if (d.GetId() != exclude) return d;
+            yield return (IVirtualDesktop)obj;
         }
+    }
+
+    private IVirtualDesktop? GetFirstDesktopExcept(Guid exclude)
+    {
+        foreach (var d in EnumerateDesktops())
+            if (d.GetId() != exclude) return d;
         return null;
     }
 }

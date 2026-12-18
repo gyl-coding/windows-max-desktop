@@ -4,12 +4,13 @@ using MaxDesktop.Interop;
 namespace MaxDesktop;
 
 /// <summary>
-/// 系统事件钩子 + 按需定时器：回调只入队，COM 操作放定时器里执行避免重入。
-/// 没有待处理事件时定时器停止，空闲零唤醒。
+/// 系统事件钩子 + 按需到点定时器：回调只入队，COM 操作放定时器里执行避免重入。
+/// 只在下一个事件到期时触发一次；没有待处理事件时定时器停止，空闲零唤醒。
 /// </summary>
 internal sealed class WinEventMonitor : IDisposable
 {
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private static long Now => Clock.ElapsedMilliseconds;
 
     private readonly DesktopController _controller;
     private readonly Native.WinEventDelegate _callback; // 保持引用，防止被 GC
@@ -20,12 +21,8 @@ internal sealed class WinEventMonitor : IDisposable
     {
         _controller = controller;
         _callback = OnWinEvent;
-        _timer = new System.Windows.Forms.Timer { Interval = 40 };
-        _timer.Tick += (_, _) =>
-        {
-            _controller.ProcessPending(Clock.ElapsedMilliseconds);
-            if (!_controller.HasPending) _timer.Stop();
-        };
+        _timer = new System.Windows.Forms.Timer();
+        _timer.Tick += OnTick;
     }
 
     public void Start()
@@ -54,7 +51,24 @@ internal sealed class WinEventMonitor : IDisposable
     private void OnWinEvent(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
     {
         if (hwnd == IntPtr.Zero || idObject != Native.OBJID_WINDOW || idChild != Native.CHILDID_SELF) return;
-        if (_controller.OnWinEvent(eventType, hwnd, Clock.ElapsedMilliseconds) && !_timer.Enabled) _timer.Start();
+        if (_controller.OnWinEvent(eventType, hwnd, Now) && !_timer.Enabled) Schedule();
+    }
+
+    private void OnTick(object sender, EventArgs e)
+    {
+        _timer.Stop();
+        if (_controller.IsProcessing) return; // COM 调用泵消息导致的重入，外层处理完会重新安排
+        _controller.ProcessPending(Now);
+        Schedule();
+    }
+
+    /// <summary>只在下一个事件到期时触发一次，不做固定间隔轮询；没有待处理事件时定时器保持停止。</summary>
+    private void Schedule()
+    {
+        var due = _controller.NextDue;
+        if (due == null) return;
+        _timer.Interval = (int)Math.Max(1, Math.Min(int.MaxValue, due.Value - Now));
+        _timer.Start();
     }
 
     public void Dispose()
